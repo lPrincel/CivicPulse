@@ -1,6 +1,6 @@
 # CivicPulse
 
-CivicPulse is a full-stack web app for reporting local civic hazards and tracking municipal repairs. Visitors can browse reported issues and the map without logging in; signed-in citizens submit geo-tagged reports with optional photos, check for nearby duplicates, upvote existing issues, and track status updates in real time. Administrators triage incoming tickets in a split queue/inspector workflow (`OPEN` → `IN_PROGRESS` → `RESOLVED` or `REJECTED`).
+CivicPulse is a full-stack web app for reporting local civic hazards and tracking municipal repairs. Visitors land on a public home page with live recent reports and can browse the issues feed and map without logging in; signed-in citizens submit geo-tagged reports with optional photos, check for nearby duplicates, upvote existing issues, and track status updates in real time. Administrators triage incoming tickets in a centered single-column dispatch queue with a focus detail modal (`OPEN` → `IN_PROGRESS` → `RESOLVED` or `REJECTED`).
 
 ## Tech Stack
 
@@ -11,8 +11,9 @@ CivicPulse is a full-stack web app for reporting local civic hazards and trackin
 
 ## Core Features
 
+- **Public landing page & auth:** Unauthenticated visitors land on a Home page showing live recent reports from the API and navigate between `Home`, `Issues`, `Map`, and `Sign in` (a two-column login/sign-up screen with citizen-only registration).
 - **Citizen reporting:** Submit hazard descriptions, street addresses, and real `[lng, lat]` coordinates (via browser GPS or clickable map pin). Server checks for active same-category duplicates within a configurable radius and lets citizens upvote existing issues to raise priority.
-- **Admin status workflow:** Master-detail triage queue with status tabs, search/filter/sort controls, pagination, and strict state-machine transitions (`OPEN → IN_PROGRESS | REJECTED`, `IN_PROGRESS → RESOLVED | REJECTED`) recorded in a `statusHistory` audit trail. Rejections require a reason note in the UI.
+- **Admin status workflow:** Centered single-column triage queue with a focus detail modal (`Prev`/`Next` stepping, Escape/backdrop close), status tabs, search/filter/sort controls, pagination, and strict state-machine transitions (`OPEN → IN_PROGRESS | REJECTED`, `IN_PROGRESS → RESOLVED | REJECTED`) recorded in a `statusHistory` audit trail. Rejections require a reason note in the UI.
 - **Map view:** Interactive Leaflet map backed by OpenStreetMap tiles showing real GeoJSON coordinates, a configurable radius filter (`GET /api/issues/nearby`), and DOM-safe popups.
 - **Photo upload:** Multipart upload (`POST /api/issues/upload`) allowing JPEG, PNG, and WebP files up to 5 MB with magic-byte validation, UUID filenames, and local disk `/uploads` storage (switchable via env vars to Cloudinary or S3).
 - **Live updates:** Authenticated Server-Sent Events stream (`GET /api/issues/stream` using `Authorization: Bearer` headers) that pushes issue creation, status changes, AI enrichment results, upvotes, and deletions without leaking reporter emails or voter lists.
@@ -50,7 +51,7 @@ npm install
 cp .env.example .env
 ```
 
-Edit `server/.env` and set `MONGO_URI` and a `JWT_SECRET` of at least 32 characters (you can leave `GEMINI_API_KEY` blank to use the deterministic fallback classifier).
+Edit `server/.env` and set `MONGO_URI` and a `JWT_SECRET` of at least 32 characters (you can leave `GEMINI_API_KEY` blank to use the deterministic fallback classifier). Include a database name in `MONGO_URI` (for example `/civicpulse` before `?`) so MongoDB Atlas does not default to `test`. If a `mongodb+srv://` URI fails with `querySrv ETIMEOUT`, switch your system DNS to `8.8.8.8` / `1.1.1.1` or use Atlas's standard non-SRV `mongodb://` URI.
 
 Seed 21 sample issues (15 across Jaipur including Ram Nagar / Sodala, plus 6 around NIT Jalandhar / GT Road) and 2 dev accounts (refuses to run when `NODE_ENV=production`), then start the API:
 
