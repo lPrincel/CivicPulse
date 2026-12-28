@@ -389,49 +389,47 @@ function CitizenIssueRow({ issue, user, onOpen, onUpvote, onRequestDelete, isBus
         <div className="flex flex-col items-end gap-1.5">
           <StatusBadge status={issue.status} />
 
-          <div className="flex items-center gap-1.5">
-            {isOwner && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRequestDelete(issue);
-                }}
-                disabled={isBusy}
-                aria-label={`Delete ${issue.title}`}
-                className="px-2 py-0.5 rounded-md border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/60 text-xs font-medium text-red-600 dark:text-red-400 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
-              >
-                <Trash2 className="w-3 h-3" />
-                <span>Delete</span>
-              </button>
-            )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onUpvote(issue._id);
+            }}
+            disabled={isClosed || isBusy}
+            title={
+              !user
+                ? 'Sign in to upvote'
+                : isClosed
+                ? 'Closed issues cannot be upvoted'
+                : issue.hasUpvoted
+                ? 'Remove upvote'
+                : 'Upvote this issue'
+            }
+            className={`px-2 py-0.5 rounded-md text-xs font-medium inline-flex items-center gap-1 border cursor-pointer tabular-nums disabled:opacity-45 disabled:cursor-not-allowed transition-colors ${
+              issue.hasUpvoted
+                ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-neutral-100 dark:text-neutral-900 dark:border-neutral-100'
+                : 'bg-white text-neutral-700 border-neutral-300 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-300 dark:border-neutral-700 dark:hover:bg-neutral-800'
+            }`}
+          >
+            {isBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+            <span>{issue.hasUpvoted ? 'Upvoted' : 'Upvote'} ▲ {issue.upvotes ?? 0}</span>
+          </button>
 
+          {isOwner && (
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onUpvote(issue._id);
+                onRequestDelete(issue);
               }}
-              disabled={isClosed || isBusy}
-              title={
-                !user
-                  ? 'Sign in to upvote'
-                  : isClosed
-                  ? 'Closed issues cannot be upvoted'
-                  : issue.hasUpvoted
-                  ? 'Remove upvote'
-                  : 'Upvote this issue'
-              }
-              className={`px-2 py-0.5 rounded-md text-xs font-medium inline-flex items-center gap-1 border cursor-pointer tabular-nums disabled:opacity-45 disabled:cursor-not-allowed transition-colors ${
-                issue.hasUpvoted
-                  ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-neutral-100 dark:text-neutral-900 dark:border-neutral-100'
-                  : 'bg-white text-neutral-700 border-neutral-300 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-300 dark:border-neutral-700 dark:hover:bg-neutral-800'
-              }`}
+              disabled={isBusy}
+              aria-label={`Delete ${issue.title}`}
+              className="px-2 py-0.5 rounded-md border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/60 text-xs font-medium text-red-600 dark:text-red-400 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
             >
-              {isBusy && <Loader2 className="w-3 h-3 animate-spin" />}
-              <span>{issue.hasUpvoted ? 'Upvoted' : 'Upvote'} ▲ {issue.upvotes ?? 0}</span>
+              <Trash2 className="w-3 h-3" />
+              <span>Delete</span>
             </button>
-          </div>
+          )}
         </div>
       </div>
     </article>
