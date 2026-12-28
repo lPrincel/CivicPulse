@@ -6,7 +6,8 @@ import {
   Loader2,
   ExternalLink,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Trash2
 } from 'lucide-react';
 import { fetchIssueById, API_ORIGIN } from '../services/api';
 import {
@@ -172,9 +173,10 @@ function IssueDetailModal({
               <button
                 type="button"
                 onClick={() => onRequestDelete(issue)}
-                className="px-2 py-1 text-xs font-medium text-neutral-500 hover:text-red-600 dark:text-neutral-400 dark:hover:text-red-400 cursor-pointer"
+                className="px-2.5 py-1 rounded-md border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/60 text-xs font-medium text-red-600 dark:text-red-400 inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
-                Delete
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete</span>
               </button>
             )}
 

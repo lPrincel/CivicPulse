@@ -1,5 +1,13 @@
-import { useState, useEffect } from 'react';
-import { Search, Loader2, X, ExternalLink } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import {
+  Search,
+  Loader2,
+  X,
+  ExternalLink,
+  Trash2,
+  ChevronLeft,
+  ChevronRight
+} from 'lucide-react';
 import { fetchIssueById, API_ORIGIN } from '../services/api';
 import {
   ISSUE_CATEGORIES,
@@ -30,11 +38,16 @@ function IssueRowSkeleton() {
   );
 }
 
-function CitizenDetailDrawer({
+function CitizenDetailModal({
   issueId,
   user,
   streamVersion,
+  hasPrev,
+  hasNext,
+  onPrev,
+  onNext,
   onClose,
+  onNotFound,
   onUpvote,
   onRequestDelete
 }) {
@@ -52,7 +65,11 @@ function CitizenDetailDrawer({
       })
       .catch((err) => {
         if (err.code === 'CANCELED') return;
-        if (err.status === 404) setIssue(null);
+        if (err.status === 404) {
+          setIssue(null);
+          if (onNotFound) onNotFound();
+          return;
+        }
         setError(err.message || 'Could not load issue details.');
       })
       .finally(() => {
@@ -60,15 +77,7 @@ function CitizenDetailDrawer({
       });
 
     return () => controller.abort();
-  }, [issueId, streamVersion]);
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [issueId, streamVersion, onNotFound]);
 
   const handleUpvoteClick = async () => {
     if (!issue) return;
@@ -100,33 +109,83 @@ function CitizenDetailDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-neutral-900/40"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-[2px]"
       onClick={onClose}
     >
-      <aside
+      <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="citizen-detail-title"
-        className="w-full max-w-md h-full bg-white dark:bg-neutral-900 border-l border-neutral-200 dark:border-neutral-800 shadow-lg flex flex-col"
+        aria-labelledby={issue ? 'citizen-detail-title' : undefined}
+        aria-label={!issue ? 'Issue details' : undefined}
+        className="w-full max-w-2xl max-h-[86vh] flex flex-col overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-3.5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3 shrink-0">
-          <span className="text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
-            Issue Details
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close details"
-            className="p-1 text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 rounded-md cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+        {/* Pinned Header */}
+        <div className="shrink-0 flex items-center justify-between gap-3 px-6 py-4 border-b border-neutral-200 dark:border-neutral-800">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            {issue ? (
+              <>
+                <StatusBadge status={issue.status} />
+                <UrgencyBadge urgency={issue.urgency} />
+                {issue.isEscalated && (
+                  <span className="px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900/60 text-[11px] font-medium">
+                    Escalated
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="text-xs font-medium text-neutral-500">Issue Details</span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="inline-flex items-center rounded-md border border-neutral-200 dark:border-neutral-700 overflow-hidden mr-1">
+              <button
+                type="button"
+                onClick={onPrev}
+                disabled={!hasPrev}
+                aria-label="Previous issue"
+                className="p-1.5 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onNext}
+                disabled={!hasNext}
+                aria-label="Next issue"
+                className="p-1.5 border-l border-neutral-200 dark:border-neutral-700 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => onRequestDelete(issue)}
+                className="px-2.5 py-1 rounded-md border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/60 text-xs font-medium text-red-600 dark:text-red-400 inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close details"
+              className="p-1.5 text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 dark:hover:text-neutral-100 dark:hover:bg-neutral-800 rounded-md cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
           {isLoading ? (
-            <div className="py-12 flex items-center justify-center gap-2 text-xs text-neutral-500">
+            <div className="py-16 flex items-center justify-center gap-2 text-xs text-neutral-500">
               <Loader2 className="w-4 h-4 animate-spin" />
               <span>Loading details…</span>
             </div>
@@ -134,38 +193,40 @@ function CitizenDetailDrawer({
             <ErrorBanner title="Failed to load issue" message={error} />
           ) : issue ? (
             <>
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <StatusBadge status={issue.status} />
-                  <UrgencyBadge urgency={issue.urgency} />
-                  <span className="px-2 py-0.5 rounded-full border border-neutral-200 dark:border-neutral-700 text-[11px] font-medium text-neutral-600 dark:text-neutral-300">
-                    {issue.category}
-                  </span>
-                  {issue.isEscalated && (
-                    <span className="px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900/60 text-[11px] font-medium">
-                      Escalated
-                    </span>
-                  )}
-                </div>
-
+              <div className="space-y-4">
                 <h2
                   id="citizen-detail-title"
-                  className="text-base font-semibold text-neutral-900 dark:text-neutral-100 leading-snug"
+                  className="text-lg font-semibold text-neutral-900 dark:text-neutral-100 leading-snug"
                 >
                   {issue.title}
                 </h2>
 
-                <div className="space-y-0.5 text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
-                  <p className="text-neutral-700 dark:text-neutral-300">{issue.address}</p>
-                  {coords && (
-                    <p>
-                      {coords[0].toFixed(5)}, {coords[1].toFixed(5)}
-                    </p>
-                  )}
-                  <p>
-                    Reported by {issue.reporterName} · {formatRelativeTime(issue.createdAt)}
-                  </p>
-                </div>
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs tabular-nums">
+                  <div className="space-y-0.5 min-w-0">
+                    <dt className="text-neutral-500">Location</dt>
+                    <dd className="text-neutral-800 dark:text-neutral-200 leading-snug break-words">
+                      {issue.address}
+                    </dd>
+                  </div>
+                  <div className="space-y-0.5 min-w-0">
+                    <dt className="text-neutral-500">Coordinates</dt>
+                    <dd className="text-neutral-800 dark:text-neutral-200">
+                      {coords ? `${coords[0].toFixed(5)}, ${coords[1].toFixed(5)}` : '—'}
+                    </dd>
+                  </div>
+                  <div className="space-y-0.5 min-w-0">
+                    <dt className="text-neutral-500">Reported by</dt>
+                    <dd className="text-neutral-800 dark:text-neutral-200">
+                      {issue.reporterName} · {formatRelativeTime(issue.createdAt)}
+                    </dd>
+                  </div>
+                  <div className="space-y-0.5 min-w-0">
+                    <dt className="text-neutral-500">Category / Upvotes</dt>
+                    <dd className="text-neutral-800 dark:text-neutral-200">
+                      {issue.category} · ▲ {issue.upvotes ?? 0}
+                    </dd>
+                  </div>
+                </dl>
               </div>
 
               <div className="space-y-1.5">
@@ -178,27 +239,25 @@ function CitizenDetailDrawer({
               </div>
 
               {imgSrc && (
-                <div className="space-y-1.5">
-                  <a
-                    href={imgSrc}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group block relative rounded-lg overflow-hidden border border-neutral-200 dark:border-neutral-700"
-                  >
-                    <img
-                      src={imgSrc}
-                      alt={issue.title}
-                      className="w-full max-h-64 object-cover"
-                    />
-                    <span className="absolute bottom-2 right-2 px-2 py-1 rounded bg-neutral-900/80 text-white text-[11px] font-medium inline-flex items-center gap-1 opacity-90 group-hover:opacity-100">
-                      <ExternalLink className="w-3 h-3" />
-                      Open photo
-                    </span>
-                  </a>
-                </div>
+                <a
+                  href={imgSrc}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group block relative rounded-lg overflow-hidden border border-neutral-200 dark:border-neutral-700"
+                >
+                  <img
+                    src={imgSrc}
+                    alt={issue.title}
+                    className="w-full max-h-64 object-cover"
+                  />
+                  <span className="absolute bottom-2 right-2 px-2 py-1 rounded bg-neutral-900/80 text-white text-[11px] font-medium inline-flex items-center gap-1 opacity-90 group-hover:opacity-100">
+                    <ExternalLink className="w-3 h-3" />
+                    Open photo
+                  </span>
+                </a>
               )}
 
-              <div className="flex items-center justify-between gap-3 pt-3 border-t border-neutral-200 dark:border-neutral-800">
+              <div className="flex items-center gap-3 pt-4 border-t border-neutral-200 dark:border-neutral-800">
                 <button
                   type="button"
                   onClick={handleUpvoteClick}
@@ -222,19 +281,9 @@ function CitizenDetailDrawer({
                   <span>{issue.hasUpvoted ? 'Upvoted' : 'Upvote'}</span>
                   <span>▲ {issue.upvotes ?? 0}</span>
                 </button>
-
-                {isOwner && (
-                  <button
-                    type="button"
-                    onClick={() => onRequestDelete(issue)}
-                    className="text-xs font-medium text-neutral-500 hover:text-red-600 dark:text-neutral-400 dark:hover:text-red-400 cursor-pointer"
-                  >
-                    Delete report
-                  </button>
-                )}
               </div>
 
-              <div className="space-y-3 pt-3 border-t border-neutral-200 dark:border-neutral-800">
+              <div className="space-y-3 pt-4 border-t border-neutral-200 dark:border-neutral-800">
                 <h3 className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
                   Status Updates
                 </h3>
@@ -274,7 +323,7 @@ function CitizenDetailDrawer({
             </>
           ) : null}
         </div>
-      </aside>
+      </div>
     </div>
   );
 }
@@ -324,22 +373,6 @@ function CitizenIssueRow({ issue, user, onOpen, onUpvote, onRequestDelete, isBus
               <span className="text-neutral-400">Triaging…</span>
             </>
           )}
-          {isOwner && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRequestDelete(issue);
-                }}
-                disabled={isBusy}
-                className="font-medium text-neutral-500 hover:text-red-600 dark:hover:text-red-400 cursor-pointer disabled:opacity-50"
-              >
-                Delete
-              </button>
-            </>
-          )}
         </div>
       </div>
 
@@ -356,31 +389,49 @@ function CitizenIssueRow({ issue, user, onOpen, onUpvote, onRequestDelete, isBus
         <div className="flex flex-col items-end gap-1.5">
           <StatusBadge status={issue.status} />
 
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onUpvote(issue._id);
-            }}
-            disabled={isClosed || isBusy}
-            title={
-              !user
-                ? 'Sign in to upvote'
-                : isClosed
-                ? 'Closed issues cannot be upvoted'
-                : issue.hasUpvoted
-                ? 'Remove upvote'
-                : 'Upvote this issue'
-            }
-            className={`px-2 py-0.5 rounded-md text-xs font-medium inline-flex items-center gap-1 border cursor-pointer tabular-nums disabled:opacity-45 disabled:cursor-not-allowed transition-colors ${
-              issue.hasUpvoted
-                ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-neutral-100 dark:text-neutral-900 dark:border-neutral-100'
-                : 'bg-white text-neutral-700 border-neutral-300 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-300 dark:border-neutral-700 dark:hover:bg-neutral-800'
-            }`}
-          >
-            {isBusy && <Loader2 className="w-3 h-3 animate-spin" />}
-            <span>{issue.hasUpvoted ? 'Upvoted' : 'Upvote'} ▲ {issue.upvotes ?? 0}</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            {isOwner && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRequestDelete(issue);
+                }}
+                disabled={isBusy}
+                aria-label={`Delete ${issue.title}`}
+                className="px-2 py-0.5 rounded-md border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/60 text-xs font-medium text-red-600 dark:text-red-400 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>Delete</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onUpvote(issue._id);
+              }}
+              disabled={isClosed || isBusy}
+              title={
+                !user
+                  ? 'Sign in to upvote'
+                  : isClosed
+                  ? 'Closed issues cannot be upvoted'
+                  : issue.hasUpvoted
+                  ? 'Remove upvote'
+                  : 'Upvote this issue'
+              }
+              className={`px-2 py-0.5 rounded-md text-xs font-medium inline-flex items-center gap-1 border cursor-pointer tabular-nums disabled:opacity-45 disabled:cursor-not-allowed transition-colors ${
+                issue.hasUpvoted
+                  ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-neutral-100 dark:text-neutral-900 dark:border-neutral-100'
+                  : 'bg-white text-neutral-700 border-neutral-300 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-300 dark:border-neutral-700 dark:hover:bg-neutral-800'
+              }`}
+            >
+              {isBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+              <span>{issue.hasUpvoted ? 'Upvoted' : 'Upvote'} ▲ {issue.upvotes ?? 0}</span>
+            </button>
+          </div>
         </div>
       </div>
     </article>
@@ -423,10 +474,44 @@ export default function CitizenPortal({
   };
 
   const detailIssueId = controlledSelectedIssueId !== undefined ? controlledSelectedIssueId : localDetailIssueId;
-  const setDetailIssueId = (id) => {
-    if (onSelectIssueId) onSelectIssueId(id);
-    else setLocalDetailIssueId(id);
-  };
+  const setDetailIssueId = useCallback(
+    (id) => {
+      if (onSelectIssueId) onSelectIssueId(id);
+      else setLocalDetailIssueId(id);
+    },
+    [onSelectIssueId]
+  );
+
+  // Lock background scroll while detail modal is open
+  useEffect(() => {
+    if (!detailIssueId) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [detailIssueId]);
+
+  // Close modal on Escape unless ConfirmDialog is open on top
+  useEffect(() => {
+    if (!detailIssueId || deleteTarget) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setDetailIssueId(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [detailIssueId, deleteTarget, setDetailIssueId]);
+
+  const handleDetailNotFound = useCallback(() => {
+    setDetailIssueId(null);
+  }, [setDetailIssueId]);
+
+  const detailIndex = detailIssueId
+    ? issues.findIndex((item) => item._id === detailIssueId)
+    : -1;
+  const prevIssueId = detailIndex > 0 ? issues[detailIndex - 1]._id : null;
+  const nextIssueId =
+    detailIndex >= 0 && detailIndex < issues.length - 1 ? issues[detailIndex + 1]._id : null;
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -712,12 +797,17 @@ export default function CitizenPortal({
       )}
 
       {detailIssueId && (
-        <CitizenDetailDrawer
+        <CitizenDetailModal
           key={detailIssueId}
           issueId={detailIssueId}
           user={user}
           streamVersion={streamVersion}
+          hasPrev={Boolean(prevIssueId)}
+          hasNext={Boolean(nextIssueId)}
+          onPrev={() => prevIssueId && setDetailIssueId(prevIssueId)}
+          onNext={() => nextIssueId && setDetailIssueId(nextIssueId)}
           onClose={() => setDetailIssueId(null)}
+          onNotFound={handleDetailNotFound}
           onUpvote={handleUpvote}
           onRequestDelete={setDeleteTarget}
         />
