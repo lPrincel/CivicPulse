@@ -30,6 +30,13 @@ out/
 *.tsbuildinfo
 
 # ==========================================
+# Local uploaded media files
+uploads/
+server/uploads/
+
+# Optional local study notes
+STUDY_GUIDE.md
+
 # Debug & Log Files
 # ==========================================
 logs/

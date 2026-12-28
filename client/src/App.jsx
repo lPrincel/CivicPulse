@@ -1,272 +1,290 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Loader2 } from 'lucide-react';
 import Navbar from './components/Navbar';
 import CitizenPortal from './components/CitizenPortal';
 import AdminDashboard from './components/AdminDashboard';
 import ReportIssueModal from './components/ReportIssueModal';
 import AuthPage from './components/AuthPage';
 import ToastContainer from './components/Toast';
-import { fetchIssues, createIssue, triageIssue, updateIssueStatus, upvoteIssue, seedIssues, deleteIssue } from './services/api';
-import { initialMockIssues } from './data/mockIssues';
-import { playSuccessChime, playEmergencyTone } from './utils/audio';
+import { useAuth } from './hooks/useAuth';
+import { useIssues } from './hooks/useIssues';
+import { useIssueStream } from './hooks/useIssueStream';
 
 export default function App() {
-  const [issues, setIssues] = useState(initialMockIssues);
-  const [stats, setStats] = useState({});
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isAuthViewOpen, setIsAuthViewOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
 
-  // Authenticated User State
-  const [user, setUser] = useState(() => {
-    try {
-      const savedAuth = localStorage.getItem('civicpulse_auth');
-      return savedAuth ? JSON.parse(savedAuth) : null;
-    } catch (e) {
-      return null;
-    }
-  });
-
-  // Dark mode setup
   const [isDark, setIsDark] = useState(() => {
-    return localStorage.getItem('civicpulse_theme') === 'dark';
+    try {
+      return localStorage.getItem('civicpulse_theme') === 'dark';
+    } catch {
+      return false;
+    }
   });
 
   useEffect(() => {
     if (isDark) {
       document.documentElement.classList.add('dark');
-      localStorage.setItem('civicpulse_theme', 'dark');
     } else {
       document.documentElement.classList.remove('dark');
-      localStorage.setItem('civicpulse_theme', 'light');
+    }
+    try {
+      localStorage.setItem('civicpulse_theme', isDark ? 'dark' : 'light');
+    } catch {
+      // ignore storage failure
     }
   }, [isDark]);
 
-  // Toast Helper
-  const addToast = (title, message = '', type = 'info') => {
-    const id = Date.now() + Math.random();
+  const addToast = useCallback((title, message = '', type = 'info') => {
+    const id = `${Date.now()}-${Math.random()}`;
     setToasts((prev) => [...prev, { id, title, message, type }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3800);
-  };
+    }, 4000);
+  }, []);
 
-  const removeToast = (id) => {
+  const dismissToast = useCallback((id) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
+  }, []);
 
-  // Load issues from server
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
-      const res = await fetchIssues();
-      if (res?.data) {
-        setIssues(res.data);
-      }
-      if (res?.stats) {
-        setStats(res.stats);
-      }
-    } catch (err) {
-      console.warn('Using local fallback issues:', err.message);
-    } finally {
-      setIsLoading(false);
+  const resetFiltersRef = useRef(() => {});
+  const handleSessionExpired = useCallback(() => {
+    resetFiltersRef.current();
+    setIsModalOpen(false);
+    setIsAuthViewOpen(true);
+  }, []);
+
+  const {
+    user,
+    token,
+    isInitializing,
+    authError,
+    clearAuthError,
+    login,
+    register,
+    logout,
+    handleAuthFailure
+  } = useAuth({ onSessionExpired: handleSessionExpired });
+
+  // Public browse-first: load issues as soon as initial token check finishes (even when logged out)
+  const {
+    issues,
+    pagination,
+    stats,
+    filters,
+    updateFilters,
+    resetFilters,
+    setPage,
+    isLoading,
+    error,
+    refresh,
+    streamVersion,
+    createNewIssue,
+    changeStatus,
+    toggleEcho,
+    removeIssue,
+    applyStreamEvent
+  } = useIssues({ user, enabled: !isInitializing });
+
+  const streamState = useIssueStream({
+    token,
+    enabled: Boolean(user && token),
+    onEvent: applyStreamEvent,
+    onAuthError: () => {
+      handleAuthFailure('Your session expired or was revoked. Please sign in again.');
     }
-  };
+  });
 
   useEffect(() => {
-    if (user) {
-      loadData();
-    }
-  }, [user]);
+    resetFiltersRef.current = resetFilters;
+  }, [resetFilters]);
 
-  // Handle Authentication Success
-  const handleAuthSuccess = (authData) => {
-    setUser(authData);
-    localStorage.setItem('civicpulse_auth', JSON.stringify(authData));
-    playSuccessChime();
+  const openAuthPrompt = useCallback(
+    (reasonMessage = '') => {
+      if (reasonMessage) {
+        addToast('Sign in required', reasonMessage, 'info');
+      }
+      setIsAuthViewOpen(true);
+    },
+    [addToast]
+  );
+
+  const handleLogin = async (creds) => {
+    const loggedInUser = await login(creds);
+    setIsAuthViewOpen(false);
+    resetFilters();
     addToast(
-      `Welcome, ${authData.name}!`,
-      authData.role === 'admin' ? 'Authenticated as Municipal Dispatcher' : 'Connected to Citizen Safety Hub',
+      `Signed in as ${loggedInUser.name}`,
+      loggedInUser.role === 'admin' ? 'Dispatch queue ready' : '',
       'success'
     );
   };
 
-  // Handle Logout
+  const handleRegister = async (payload) => {
+    const registeredUser = await register(payload);
+    setIsAuthViewOpen(false);
+    resetFilters();
+    addToast(`Account created for ${registeredUser.name}`, '', 'success');
+  };
+
   const handleLogout = () => {
-    setUser(null);
-    localStorage.removeItem('civicpulse_auth');
-    addToast('Signed out', 'Session cleared successfully', 'info');
+    logout();
+    resetFilters();
+    setIsModalOpen(false);
+    setIsAuthViewOpen(false);
+    addToast('Signed out', '', 'info');
   };
 
-  // Handle AI Triage
-  const handleTriage = async (description, location) => {
-    return await triageIssue(description, location);
-  };
-
-  // Handle Create Issue
-  const handleCreateIssue = async (newIssueData) => {
-    const payloadWithReporter = {
-      ...newIssueData,
-      reporterName: user?.name || 'Jane Doe',
-      reporterEmail: user?.email || 'citizen@civicpulse.org'
-    };
-
-    const saved = await createIssue(payloadWithReporter);
-    setIssues((prev) => [saved, ...prev]);
-
-    if (saved.urgency === 'Emergency') {
-      playEmergencyTone();
-      addToast('🚨 EMERGENCY ALERT LOGGED', `Dispatched to City Hall Priority Queue (${saved.category})`, 'error');
-    } else {
-      playSuccessChime();
-      addToast('✅ Ticket Created', `Categorized under ${saved.category} (${saved.urgency} priority)`, 'success');
+  const handleOpenReportModal = () => {
+    if (!user) {
+      openAuthPrompt('Please sign in to report an issue.');
+      return;
     }
+    setIsModalOpen(true);
   };
 
-  // Handle Status Change (Admin Kanban)
-  const handleStatusChange = async (id, newStatus) => {
-    setIssues((prev) =>
-      prev.map((item) => (item._id === id ? { ...item, status: newStatus } : item))
-    );
+  const handleCreateIssue = async (payload) => {
+    const created = await createNewIssue(payload);
+    const pendingMsg =
+      created.triageStatus === 'PENDING'
+        ? 'Classification queued.'
+        : `${created.category} · ${created.urgency}`;
+    addToast('Issue reported', pendingMsg, 'success');
+  };
 
-    if (newStatus === 'Resolved') {
-      playSuccessChime();
-      addToast('🎉 Issue Marked Resolved!', 'Notification dispatched to community residents', 'success');
-    } else if (newStatus === 'In Progress') {
-      addToast('🚜 Field Crew Dispatched', 'Municipal response unit on route to site', 'info');
+  const handleStatusChange = async (id, nextStatus, note) => {
+    await changeStatus(id, nextStatus, note);
+    addToast('Status updated', `Moved to ${nextStatus}`, 'success');
+  };
+
+  const handleUpvote = async (id, action = 'toggle') => {
+    if (!user) {
+      openAuthPrompt('Please sign in to upvote an issue.');
+      return null;
     }
-
     try {
-      await updateIssueStatus(id, newStatus);
+      const res = await toggleEcho(id, action);
+      if (res.escalated) {
+        addToast(
+          'Priority escalated',
+          `${res.data.urgency} (${res.data.upvotes} upvotes)`,
+          'warning'
+        );
+      } else {
+        addToast(res.hasUpvoted ? 'Upvoted' : 'Upvote removed', '', 'info');
+      }
+      return res;
     } catch (err) {
-      console.error('Failed to update status on server:', err);
+      addToast('Upvote failed', err.message || 'Could not update upvote.', 'error');
+      throw err;
     }
   };
 
-  // Handle Upvote with Dynamic Urgency Escalation & Toggle
-  const handleUpvote = async (id, isDecrement = false) => {
-    setIssues((prev) =>
-      prev.map((item) => {
-        if (item._id !== id) return item;
-        const newUpvotes = isDecrement ? Math.max(1, (item.upvotes || 1) - 1) : (item.upvotes || 0) + 1;
-        let newUrgency = item.urgency;
-        if (!isDecrement) {
-          if (newUpvotes >= 10 && item.urgency === 'High') newUrgency = 'Emergency';
-          else if (newUpvotes >= 5 && item.urgency === 'Medium') newUrgency = 'High';
-        }
-        return { ...item, upvotes: newUpvotes, urgency: newUrgency };
-      })
-    );
-
-    if (isDecrement) {
-      addToast('Echo removed', 'Community priority adjusted', 'info');
-    } else {
-      addToast('👍 Community Echo Recorded', 'Increases municipal triage priority score', 'info');
-    }
-
-    await upvoteIssue(id, isDecrement);
-  };
-
-  // Handle Delete / Retract Issue
   const handleDeleteIssue = async (id) => {
     try {
-      setIssues((prev) => prev.filter((item) => item._id !== id));
-      await deleteIssue(id);
-      addToast('🗑️ Report Retracted', 'The hazard report was removed from records.', 'info');
+      await removeIssue(id);
+      addToast('Issue deleted', '', 'info');
     } catch (err) {
-      console.error('Failed to retract issue:', err);
-      addToast('Error', 'Failed to retract issue from server.', 'error');
+      addToast('Delete failed', err.message || 'Could not delete report.', 'error');
+      throw err;
     }
   };
 
-  // Handle Re-seed Demo Data
-  const handleSeedDemo = async () => {
-    setIsLoading(true);
-    try {
-      const res = await seedIssues();
-      if (res?.data) {
-        setIssues(res.data);
-      }
-      playSuccessChime();
-      addToast('🌱 Demo Database Seeded', 'Loaded 8 realistic municipal incident records', 'success');
-    } catch (e) {
-      addToast('Seed notice', 'Loaded local mock dataset', 'info');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // If user is not authenticated, render Login / Sign Up Page
-  if (!user) {
+  if (isInitializing) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 bg-grid-pattern font-sans transition-colors">
-        <AuthPage
-          onAuthSuccess={handleAuthSuccess}
-          isDark={isDark}
-          onToggleDark={() => setIsDark(!isDark)}
-        />
-        <ToastContainer toasts={toasts} onDismiss={removeToast} />
+      <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 flex items-center justify-center">
+        <div className="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
+          <Loader2 className="w-4 h-4 animate-spin text-neutral-500" />
+          <span>Verifying session…</span>
+        </div>
       </div>
     );
   }
 
-  // Authenticated Application (Strictly role-separated)
-  const isAdmin = user.role === 'admin';
+  if (!user && isAuthViewOpen) {
+    return (
+      <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100">
+        <AuthPage
+          onLogin={handleLogin}
+          onRegister={handleRegister}
+          onBack={() => {
+            clearAuthError();
+            setIsAuthViewOpen(false);
+          }}
+          externalError={authError}
+          onClearExternalError={clearAuthError}
+          isDark={isDark}
+          onToggleDark={() => setIsDark((prev) => !prev)}
+        />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
+
+  const isAdmin = user?.role === 'admin';
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 bg-grid-pattern font-sans text-slate-900 dark:text-slate-100 transition-colors">
-      {/* Role-Specific Navigation */}
+    <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100">
       <Navbar
         user={user}
+        streamState={streamState}
         onLogout={handleLogout}
+        onSignIn={() => setIsAuthViewOpen(true)}
         isDark={isDark}
-        onToggleDark={() => setIsDark(!isDark)}
-        onOpenReportModal={() => setIsModalOpen(true)}
+        onToggleDark={() => setIsDark((prev) => !prev)}
       />
 
-      {/* Main Content Area based on User Role */}
-      <main className="max-w-7xl mx-auto px-4 lg:px-8 pt-6">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
         {isAdmin ? (
           <AdminDashboard
             issues={issues}
+            pagination={pagination}
             stats={stats}
-            onStatusChange={handleStatusChange}
-            onOpenReportModal={() => setIsModalOpen(true)}
-            onRefresh={loadData}
-            onSeedDemo={handleSeedDemo}
-            onDeleteIssue={handleDeleteIssue}
+            filters={filters}
+            updateFilters={updateFilters}
+            resetFilters={resetFilters}
+            setPage={setPage}
             isLoading={isLoading}
+            error={error}
+            onRefresh={refresh}
+            streamVersion={streamVersion}
+            onStatusChange={handleStatusChange}
+            onDeleteIssue={handleDeleteIssue}
           />
         ) : (
           <CitizenPortal
             issues={issues}
-            onOpenReportModal={() => setIsModalOpen(true)}
-            onUpvote={handleUpvote}
+            pagination={pagination}
+            stats={stats}
+            filters={filters}
+            updateFilters={updateFilters}
+            resetFilters={resetFilters}
+            setPage={setPage}
+            isLoading={isLoading}
+            error={error}
+            onRefresh={refresh}
+            streamVersion={streamVersion}
+            onOpenReportModal={handleOpenReportModal}
+            onRequireAuth={openAuthPrompt}
+            onUpvote={(id) => handleUpvote(id, 'toggle')}
             onDeleteIssue={handleDeleteIssue}
             user={user}
           />
         )}
       </main>
 
-      {/* Citizen Report Modal with AI Duplicate Interceptor */}
-      <ReportIssueModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSubmit={handleCreateIssue}
-        currentUser={user.name}
-        existingIssues={issues}
-        onEchoExisting={(issueId) => {
-          handleUpvote(issueId, false);
-          setIsModalOpen(false);
-          addToast(
-            '🌟 Existing Hazard Echoed!',
-            'Your upvote was added to the nearby ticket. Urgency escalated for City Hall dispatch.',
-            'success'
-          );
-        }}
-      />
+      {isModalOpen && user && (
+        <ReportIssueModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          onSubmit={handleCreateIssue}
+          currentUserName={user.name}
+          onEchoExisting={(issueId) => handleUpvote(issueId, 'add')}
+        />
+      )}
 
-      {/* Toast Notifications */}
-      <ToastContainer toasts={toasts} onDismiss={removeToast} />
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

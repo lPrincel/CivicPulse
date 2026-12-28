@@ -1,14 +1,27 @@
 const mongoose = require('mongoose');
 const crypto = require('crypto');
+const { promisify } = require('util');
+const jwt = require('jsonwebtoken');
+const { getEnv } = require('../config/env');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'civicpulse-production-super-secret-key-2026';
+const scryptAsync = promisify(crypto.scrypt);
+
+const SALT_BYTES = 16;
+const KEY_LENGTH = 64;
+const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1 };
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
+const JWT_ISSUER = 'civicpulse-api';
+const JWT_ALGORITHM = 'HS256';
 
 const userSchema = new mongoose.Schema(
   {
     name: {
       type: String,
       required: [true, 'Full name is required'],
-      trim: true
+      trim: true,
+      minlength: [2, 'Name must be at least 2 characters'],
+      maxlength: [100, 'Name cannot exceed 100 characters']
     },
     email: {
       type: String,
@@ -16,7 +29,8 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
-      match: [/\S+@\S+\.\S+/, 'Please provide a valid email address']
+      maxlength: [254, 'Email cannot exceed 254 characters'],
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please provide a valid email address']
     },
     role: {
       type: String,
@@ -25,15 +39,19 @@ const userSchema = new mongoose.Schema(
     },
     department: {
       type: String,
+      trim: true,
+      maxlength: [100, 'Department cannot exceed 100 characters'],
       default: 'Community Resident'
     },
     passwordHash: {
       type: String,
-      required: true
+      required: true,
+      select: false
     },
     salt: {
       type: String,
-      required: true
+      required: true,
+      select: false
     }
   },
   {
@@ -41,79 +59,74 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-// Method to set hashed password with salt
-userSchema.methods.setPassword = function (password) {
-  this.salt = crypto.randomBytes(16).toString('hex');
-  this.passwordHash = crypto
-    .pbkdf2Sync(password, this.salt, 1000, 64, 'sha512')
-    .toString('hex');
-};
-
-// Method to verify password
-userSchema.methods.verifyPassword = function (password) {
-  const hash = crypto
-    .pbkdf2Sync(password, this.salt, 1000, 64, 'sha512')
-    .toString('hex');
-  return this.passwordHash === hash;
-};
-
-// Method to generate standard HMAC-SHA256 signed token
-userSchema.methods.generateToken = function () {
-  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-  const payload = Buffer.from(
-    JSON.stringify({
-      id: this._id,
-      email: this.email,
-      role: this.role,
-      name: this.name,
-      department: this.department,
-      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7 // 7 days
-    })
-  ).toString('base64url');
-
-  const signature = crypto
-    .createHmac('sha256', JWT_SECRET)
-    .update(`${header}.${payload}`)
-    .digest('base64url');
-
-  return `${header}.${payload}.${signature}`;
-};
-
-// Static helper to verify token
-userSchema.statics.verifyToken = function (token) {
-  if (!token) return null;
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-
-  const [header, payload, signature] = parts;
-  const expectedSig = crypto
-    .createHmac('sha256', JWT_SECRET)
-    .update(`${header}.${payload}`)
-    .digest('base64url');
-
-  if (signature !== expectedSig) return null;
-
-  try {
-    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (data.exp && data.exp < Math.floor(Date.now() / 1000)) return null; // expired
-    return data;
-  } catch (e) {
-    return null;
+userSchema.methods.setPassword = async function (password) {
+  if (typeof password !== 'string') {
+    throw new Error('Password must be a string.');
   }
+  if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
+    throw new Error(`Password must be between ${MIN_PASSWORD_LENGTH} and ${MAX_PASSWORD_LENGTH} characters.`);
+  }
+
+  const salt = crypto.randomBytes(SALT_BYTES).toString('hex');
+  const derivedKey = await scryptAsync(password, salt, KEY_LENGTH, SCRYPT_OPTIONS);
+
+  this.salt = salt;
+  this.passwordHash = derivedKey.toString('hex');
 };
 
-// Helper to return clean user profile
-userSchema.methods.toAuthJSON = function () {
+userSchema.methods.verifyPassword = async function (password) {
+  if (typeof password !== 'string' || password.length === 0 || password.length > MAX_PASSWORD_LENGTH) {
+    return false;
+  }
+  if (!this.salt || !this.passwordHash) {
+    return false;
+  }
+
+  const derivedKey = await scryptAsync(password, this.salt, KEY_LENGTH, SCRYPT_OPTIONS);
+  const storedKey = Buffer.from(this.passwordHash, 'hex');
+
+  if (derivedKey.length !== storedKey.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(derivedKey, storedKey);
+};
+
+userSchema.methods.generateToken = function () {
+  const { JWT_SECRET, JWT_EXPIRES_IN } = getEnv();
+  return jwt.sign(
+    {
+      sub: String(this._id),
+      role: this.role
+    },
+    JWT_SECRET,
+    {
+      algorithm: JWT_ALGORITHM,
+      expiresIn: JWT_EXPIRES_IN,
+      issuer: JWT_ISSUER
+    }
+  );
+};
+
+userSchema.statics.verifyToken = function (token) {
+  const { JWT_SECRET } = getEnv();
+  return jwt.verify(token, JWT_SECRET, {
+    algorithms: [JWT_ALGORITHM],
+    issuer: JWT_ISSUER
+  });
+};
+
+userSchema.methods.toPublicJSON = function () {
   return {
-    id: this._id,
+    id: String(this._id),
     name: this.name,
     email: this.email,
     role: this.role,
     department: this.department,
-    createdAt: this.createdAt,
-    token: this.generateToken()
+    createdAt: this.createdAt
   };
 };
 
 module.exports = mongoose.model('User', userSchema);
-
+module.exports.MIN_PASSWORD_LENGTH = MIN_PASSWORD_LENGTH;
+module.exports.MAX_PASSWORD_LENGTH = MAX_PASSWORD_LENGTH;

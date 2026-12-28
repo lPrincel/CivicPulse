@@ -1,155 +1,86 @@
 const User = require('../models/User');
+const AppError = require('../utils/AppError');
 
 /**
- * @desc   Register a new user (Citizen or Admin)
- * @route  POST /api/auth/register
- * @access Public
+ * POST /api/auth/register
+ * Public signup ALWAYS creates a citizen account. Role cannot be supplied by clients.
  */
-const register = async (req, res) => {
+const register = async (req, res, next) => {
   try {
-    const { name, email, password, role, department } = req.body;
+    const { name, email, password } = req.validated.body;
 
-    if (!name || !email || !password) {
-      return res.status(400).json({
-        success: false,
-        error: 'Name, email, and password are required.'
-      });
-    }
-
-    if (password.length < 6) {
-      return res.status(400).json({
-        success: false,
-        error: 'Password must be at least 6 characters long.'
-      });
-    }
-
-    const existingUser = await User.findOne({ email: email.toLowerCase().trim() });
+    const existingUser = await User.findOne({ email }).select('_id').lean();
     if (existingUser) {
-      return res.status(400).json({
-        success: false,
-        error: 'An account with this email already exists.'
+      throw new AppError(409, 'An account with this email already exists.', {
+        code: 'EMAIL_EXISTS'
       });
     }
-
-    const assignedRole = role === 'admin' ? 'admin' : 'citizen';
-    const assignedDepartment = assignedRole === 'admin' 
-      ? (department || 'Emergency Dispatch')
-      : 'Community Resident';
 
     const user = new User({
-      name: name.trim(),
-      email: email.toLowerCase().trim(),
-      role: assignedRole,
-      department: assignedDepartment
+      name,
+      email,
+      role: 'citizen',
+      department: 'Community Resident'
     });
 
-    user.setPassword(password);
+    await user.setPassword(password);
     await user.save();
+
+    const token = user.generateToken();
 
     return res.status(201).json({
       success: true,
       message: 'Registration successful.',
-      ...user.toAuthJSON()
+      token,
+      user: user.toPublicJSON()
     });
   } catch (error) {
-    console.error(`[Register Error] ${error.message}`);
-    return res.status(500).json({
-      success: false,
-      error: error.message || 'Server error during registration.'
-    });
+    return next(error);
   }
 };
 
 /**
- * @desc   Login user
- * @route  POST /api/auth/login
- * @access Public
+ * POST /api/auth/login
  */
-const login = async (req, res) => {
+const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.validated.body;
 
-    if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        error: 'Please provide both email and password.'
-      });
-    }
-
-    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    const user = await User.findOne({ email }).select('+passwordHash +salt');
     if (!user) {
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid email or password.'
+      throw new AppError(401, 'Invalid email or password.', {
+        code: 'INVALID_CREDENTIALS'
       });
     }
 
-    const isMatch = user.verifyPassword(password);
+    const isMatch = await user.verifyPassword(password);
     if (!isMatch) {
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid email or password.'
+      throw new AppError(401, 'Invalid email or password.', {
+        code: 'INVALID_CREDENTIALS'
       });
     }
+
+    const token = user.generateToken();
 
     return res.status(200).json({
       success: true,
       message: 'Logged in successfully.',
-      ...user.toAuthJSON()
+      token,
+      user: user.toPublicJSON()
     });
   } catch (error) {
-    console.error(`[Login Error] ${error.message}`);
-    return res.status(500).json({
-      success: false,
-      error: error.message || 'Server error during login.'
-    });
+    return next(error);
   }
 };
 
 /**
- * @desc   Get current logged-in user
- * @route  GET /api/auth/me
- * @access Private (via Bearer token)
+ * GET /api/auth/me
  */
 const getMe = async (req, res) => {
-  try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({
-        success: false,
-        error: 'No authorization token provided.'
-      });
-    }
-
-    const token = authHeader.split(' ')[1];
-    const decoded = User.verifyToken(token);
-
-    if (!decoded) {
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid or expired authorization token.'
-      });
-    }
-
-    const user = await User.findById(decoded.id).select('-passwordHash -salt');
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        error: 'User not found.'
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      user
-    });
-  } catch (error) {
-    console.error(`[getMe Error] ${error.message}`);
-    return res.status(500).json({
-      success: false,
-      error: 'Failed to authenticate user.'
-    });
-  }
+  return res.status(200).json({
+    success: true,
+    user: req.user.toPublicJSON()
+  });
 };
 
 module.exports = {
@@ -157,4 +88,3 @@ module.exports = {
   login,
   getMe
 };
-

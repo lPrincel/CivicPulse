@@ -1,201 +1,210 @@
 import axios from 'axios';
-import { initialMockIssues } from '../data/mockIssues';
 
-// Base API URL with environment variable support for Vercel/Render deployment
-const getBaseApiUrl = () => {
+const TOKEN_STORAGE_KEY = 'civicpulse_token';
+
+const resolveApiBaseUrl = () => {
   const envUrl = import.meta.env.VITE_API_BASE_URL;
   if (!envUrl) return 'http://localhost:5000/api';
   const clean = envUrl.trim().replace(/\/+$/, '');
   return clean.endsWith('/api') ? clean : `${clean}/api`;
 };
 
-const API_BASE_URL = getBaseApiUrl();
+export const API_BASE_URL = resolveApiBaseUrl();
+export const API_ORIGIN = API_BASE_URL.startsWith('http')
+  ? API_BASE_URL.replace(/\/api$/, '')
+  : '';
+
+export class ApiError extends Error {
+  constructor(message, { status = 0, code = 'API_ERROR', details = [] } = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export const getStoredToken = () => {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+};
+
+export const setStoredToken = (token) => {
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Storage unavailable (private mode or quota)
+  }
+};
+
+export const clearStoredToken = () => {
+  try {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+};
+
+let unauthorizedHandler = null;
+
+export const setUnauthorizedHandler = (handler) => {
+  unauthorizedHandler = handler;
+};
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 45000, // 45s timeout to handle Render free-tier cold starts smoothly
+  timeout: 15000,
   headers: {
     'Content-Type': 'application/json'
   }
 });
 
-// Interceptor to attach JWT token if present
 apiClient.interceptors.request.use((config) => {
-  try {
-    const rawAuth = localStorage.getItem('civicpulse_auth');
-    if (rawAuth) {
-      const { token } = JSON.parse(rawAuth);
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    }
-  } catch (e) {
-    // ignore
+  const token = getStoredToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
 
-/**
- * Authentication Endpoints
- */
-export const loginUser = async ({ email, password }) => {
-  try {
-    const response = await apiClient.post('/auth/login', { email, password });
-    return response.data;
-  } catch (error) {
-    console.warn('[API Client] Server login failed, falling back to local auth simulation:', error.message);
-    
-    // Fallback simulation for live offline demo resilience
-    const cleanEmail = email.toLowerCase().trim();
-    if (cleanEmail.includes('admin') || cleanEmail.includes('gov')) {
-      return {
-        success: true,
-        token: 'mock-admin-token-' + Date.now(),
-        name: 'Officer Davis',
-        email: cleanEmail,
-        role: 'admin',
-        department: 'Emergency Dispatch'
-      };
-    } else {
-      return {
-        success: true,
-        token: 'mock-citizen-token-' + Date.now(),
-        name: cleanEmail.split('@')[0].replace('.', ' ') || 'Jane Doe',
-        email: cleanEmail,
-        role: 'citizen',
-        department: 'Community Resident'
-      };
+const toApiError = (error) => {
+  if (error instanceof ApiError) return error;
+  if (axios.isCancel(error)) {
+    return new ApiError('Request canceled.', { code: 'CANCELED' });
+  }
+  if (error.response) {
+    const data = error.response.data || {};
+    return new ApiError(
+      data.error || `Request failed with status ${error.response.status}.`,
+      {
+        status: error.response.status,
+        code: data.code || 'HTTP_ERROR',
+        details: Array.isArray(data.details) ? data.details : []
+      }
+    );
+  }
+  if (error.code === 'ECONNABORTED') {
+    return new ApiError('Request timed out. Please check your connection and try again.', {
+      code: 'TIMEOUT'
+    });
+  }
+  return new ApiError('Unable to reach the server. Please verify the API is running and retry.', {
+    code: 'NETWORK_ERROR'
+  });
+};
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const apiError = toApiError(error);
+    const requestUrl = String(error.config?.url || '');
+    const isAuthAttempt = requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
+
+    if (apiError.status === 401 && !isAuthAttempt && typeof unauthorizedHandler === 'function') {
+      unauthorizedHandler(apiError);
     }
+
+    return Promise.reject(apiError);
   }
+);
+
+export const getStreamUrl = () => `${API_BASE_URL}/issues/stream`;
+
+// Authentication
+export const loginUser = async ({ email, password }) => {
+  const response = await apiClient.post('/auth/login', { email, password });
+  return response.data;
 };
 
-export const registerUser = async ({ name, email, password, role, department }) => {
-  try {
-    const response = await apiClient.post('/auth/register', { name, email, password, role, department });
-    return response.data;
-  } catch (error) {
-    console.warn('[API Client] Server register failed, falling back to local simulation:', error.message);
-    return {
-      success: true,
-      token: 'mock-token-' + Date.now(),
-      name,
-      email,
-      role: role || 'citizen',
-      department: department || (role === 'admin' ? 'Emergency Dispatch' : 'Community Resident')
-    };
-  }
+export const registerUser = async ({ name, email, password }) => {
+  const response = await apiClient.post('/auth/register', { name, email, password });
+  return response.data;
 };
 
-/**
- * Issue Triage & Management Endpoints
- */
-export const triageIssue = async (description, location) => {
-  try {
-    const response = await apiClient.post('/issues/triage', { description, location });
-    return response.data.data;
-  } catch (error) {
-    console.warn('[API Client] Server unreachable, using smart client-side triage:', error.message);
-    await new Promise(r => setTimeout(r, 600));
-    const text = `${description} ${location}`.toLowerCase();
-    
-    let urgency = 'Medium';
-    if (/emergency|fire|spark|danger|flood|collapse/i.test(text)) urgency = 'Emergency';
-    else if (/hazard|burst|deep|pothole|urgent|outage/i.test(text)) urgency = 'High';
-    else if (/minor|dim|light|cosmetic/i.test(text)) urgency = 'Low';
-
-    let category = 'Safety';
-    if (/road|pothole|asphalt|sidewalk|street/i.test(text)) category = 'Roads';
-    else if (/water|leak|pipe|flood|drain/i.test(text)) category = 'Water';
-    else if (/wire|electric|spark|transformer|light|power/i.test(text)) category = 'Electricity';
-    else if (/trash|dump|garbage|waste|debris/i.test(text)) category = 'Sanitation';
-
-    return {
-      title: description.split(/\s+/).slice(0, 6).join(' ') + '...',
-      category,
-      urgency,
-      aiSummary: `AI Auto-Triage: Classified as ${urgency} priority under ${category}. Immediate field assessment recommended at ${location || 'site'}.`
-    };
-  }
+export const getMe = async (signal) => {
+  const response = await apiClient.get('/auth/me', { signal });
+  return response.data;
 };
 
-export const createIssue = async (issueData) => {
-  try {
-    const response = await apiClient.post('/issues', issueData);
-    return response.data.data;
-  } catch (error) {
-    console.warn('[API Client] Server unreachable, saving to local state:', error.message);
-    return {
-      ...issueData,
-      _id: 'local-' + Date.now(),
-      upvotes: 1,
-      createdAt: new Date().toISOString()
-    };
-  }
+// Issues
+export const fetchIssues = async (params = {}, signal) => {
+  const cleanParams = Object.fromEntries(
+    Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== '' && value !== 'All')
+  );
+  const response = await apiClient.get('/issues', { params: cleanParams, signal });
+  return response.data;
 };
 
-export const fetchIssues = async (params = {}) => {
-  try {
-    const response = await apiClient.get('/issues', { params });
-    return response.data;
-  } catch (error) {
-    console.warn('[API Client] Server offline, using mock dataset:', error.message);
-    return {
-      success: true,
-      count: initialMockIssues.length,
-      stats: {
-        total: initialMockIssues.length,
-        urgent: initialMockIssues.filter(i => ['High', 'Emergency'].includes(i.urgency) && i.status !== 'Resolved').length,
-        resolved: initialMockIssues.filter(i => i.status === 'Resolved').length,
-        reported: initialMockIssues.filter(i => i.status === 'Reported').length
-      },
-      data: initialMockIssues
-    };
-  }
+export const fetchIssueById = async (id, signal) => {
+  const response = await apiClient.get(`/issues/${id}`, { signal });
+  return response.data.data;
 };
 
-export const updateIssueStatus = async (id, status) => {
-  try {
-    const response = await apiClient.patch(`/issues/${id}/status`, { status });
-    return response.data.data;
-  } catch (error) {
-    console.warn('[API Client] Server offline, simulating status change:', error.message);
-    return { _id: id, status };
-  }
+export const fetchNearbyIssues = async ({ lat, lng, radiusMeters, category, status, urgency, limit = 100 }, signal) => {
+  const params = { lat, lng, radiusMeters, limit };
+  if (category && category !== 'All') params.category = category;
+  if (status && status !== 'All') params.status = status;
+  if (urgency && urgency !== 'All') params.urgency = urgency;
+
+  const response = await apiClient.get('/issues/nearby', { params, signal });
+  return response.data;
 };
 
-export const upvoteIssue = async (id, isDecrement = false) => {
-  try {
-    const response = await apiClient.post(`/issues/${id}/upvote`, { decrement: isDecrement });
-    return response.data.data;
-  } catch (error) {
-    return { _id: id };
-  }
+export const fetchAnalytics = async (signal) => {
+  const response = await apiClient.get('/issues/analytics', { signal });
+  return response.data.data;
+};
+
+export const uploadIssueImage = async (file) => {
+  const formData = new FormData();
+  formData.append('image', file);
+
+  const response = await apiClient.post('/issues/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 30000
+  });
+  return response.data.data;
+};
+
+export const createIssue = async (payload) => {
+  const response = await apiClient.post('/issues', payload);
+  return response.data.data;
+};
+
+export const triageIssue = async (description, address = '') => {
+  const response = await apiClient.post('/issues/triage', { description, address });
+  return response.data.data;
+};
+
+export const checkDuplicateIssue = async ({ lat, lng, category, description, address, radiusMeters }) => {
+  const body = { lat, lng };
+  if (category) body.category = category;
+  if (description) body.description = description;
+  if (address) body.address = address;
+  if (radiusMeters !== undefined) body.radiusMeters = radiusMeters;
+
+  const response = await apiClient.post('/issues/check-duplicate', body);
+  return response.data;
+};
+
+export const updateIssueStatus = async (id, { status, note = '' }) => {
+  const response = await apiClient.patch(`/issues/${id}/status`, { status, note });
+  return response.data.data;
+};
+
+export const upvoteIssue = async (id, action = 'toggle') => {
+  const response = await apiClient.post(`/issues/${id}/upvote`, { action });
+  return response.data;
 };
 
 export const deleteIssue = async (id) => {
-  try {
-    const response = await apiClient.delete(`/issues/${id}`);
-    return response.data;
-  } catch (error) {
-    console.warn('[API Client] Server delete failed, simulating locally:', error.message);
-    return { success: true };
-  }
-};
-
-export const checkDuplicateIssue = async (description, location) => {
-  try {
-    const response = await apiClient.post('/issues/check-duplicate', { description, location });
-    return response.data;
-  } catch (error) {
-    return { success: false, isDuplicate: false };
-  }
-};
-
-export const seedIssues = async () => {
-  try {
-    const response = await apiClient.post('/issues/seed');
-    return response.data;
-  } catch (error) {
-    return { success: true, data: initialMockIssues };
-  }
+  const response = await apiClient.delete(`/issues/${id}`);
+  return response.data;
 };

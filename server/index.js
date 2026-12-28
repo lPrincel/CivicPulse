@@ -1,71 +1,55 @@
 require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
-const connectDB = require('./config/db');
-const issueRoutes = require('./routes/issueRoutes');
-const authRoutes = require('./routes/authRoutes');
+const { loadEnv } = require('./config/env');
+const { connectDB, disconnectDB } = require('./config/db');
+const eventService = require('./services/eventService');
+const createApp = require('./app');
 
-const app = express();
-const PORT = process.env.PORT || 5000;
+let server = null;
 
-// Connect to Database
-connectDB();
+const shutdown = async (signal) => {
+  console.log(`[Server] Received ${signal}. Shutting down gracefully...`);
+  eventService.closeAll();
 
-// Core Middlewares
-app.use(cors({
-  origin: '*', // Allow frontend during hackathon development & demo
-  methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
-}));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+  if (server) {
+    server.close(async () => {
+      await disconnectDB();
+      console.log('[Server] Shutdown complete.');
+      process.exit(0);
+    });
+    setTimeout(() => {
+      console.error('[Server] Forced exit after timeout.');
+      process.exit(1);
+    }, 10000).unref();
+  } else {
+    await disconnectDB();
+    process.exit(0);
+  }
+};
 
-// Request Logger for easy debugging in terminal
-app.use((req, res, next) => {
-  console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.url}`);
-  next();
-});
+const startServer = async () => {
+  const env = loadEnv();
+  await connectDB(env.MONGO_URI);
 
-// Health check endpoint (for deployment monitoring on Render/Railway)
-app.get(['/', '/health', '/api/health'], (req, res) => {
-  res.status(200).json({
-    status: 'online',
-    timestamp: new Date().toISOString(),
-    service: 'CivicPulse API'
+  const app = createApp();
+  server = app.listen(env.PORT, () => {
+    console.log(`CivicPulse API running on http://localhost:${env.PORT} (${env.NODE_ENV})`);
   });
-});
 
-// API Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/issues', issueRoutes);
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 
-// 404 Handler
-app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    error: `Route not found: ${req.method} ${req.originalUrl}`
+  process.on('unhandledRejection', (reason) => {
+    console.error('[Unhandled Rejection]', reason);
+    shutdown('unhandledRejection');
   });
-});
 
-// Global Error Handler
-app.use((err, req, res, next) => {
-  console.error(`[Unhandled Error] ${err.stack || err.message}`);
-  res.status(err.status || 500).json({
-    success: false,
-    error: err.message || 'Internal Server Error'
+  process.on('uncaughtException', (err) => {
+    console.error('[Uncaught Exception]', err);
+    shutdown('uncaughtException');
   });
-});
+};
 
-// Start Server
-app.listen(PORT, () => {
-  console.log(`===============================================`);
-  console.log(`🚀 CivicPulse Backend is running on port ${PORT}`);
-  console.log(`📡 Endpoints:`);
-  console.log(`   - POST   http://localhost:${PORT}/api/issues/triage`);
-  console.log(`   - GET    http://localhost:${PORT}/api/issues`);
-  console.log(`   - POST   http://localhost:${PORT}/api/issues`);
-  console.log(`   - PATCH  http://localhost:${PORT}/api/issues/:id/status`);
-  console.log(`   - GET    http://localhost:${PORT}/api/health`);
-  console.log(`===============================================`);
+startServer().catch((err) => {
+  console.error(`[Startup Failed] ${err.message}`);
+  process.exit(1);
 });
-

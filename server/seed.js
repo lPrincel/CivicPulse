@@ -1,124 +1,128 @@
 require('dotenv').config();
-const mongoose = require('mongoose');
+const { loadEnv } = require('./config/env');
+const { connectDB, disconnectDB } = require('./config/db');
 const Issue = require('./models/Issue');
+const { URGENCY_RANK } = require('./models/Issue');
 const User = require('./models/User');
+const { SEED_USERS, SEED_ISSUES } = require('./data/seedData');
 
-const sampleIssues = [
-  {
-    title: 'High-Voltage Transformer Sparking Near Elementary School',
-    description: 'Transformer on the utility pole is emitting loud pops and visible electrical sparks near the corner of Oak St. and 4th Ave.',
-    category: 'Electricity',
-    urgency: 'Emergency',
-    location: '402 Oak Street (Corner of 4th Ave)',
-    status: 'Reported',
-    aiSummary: 'Critical electrical hazard adjacent to school zone. Immediate power company isolation and emergency crew dispatch dispatched.'
-  },
-  {
-    title: 'Severe Water Main Rupture Flooding Commercial Avenue',
-    description: 'Main water line burst under asphalt, buckling the road surface and flooding both lanes with approximately 8 inches of water.',
-    category: 'Water',
-    urgency: 'Emergency',
-    location: '880 North Commercial Blvd',
-    status: 'In Progress',
-    aiSummary: 'Major utility rupture causing infrastructure damage and transit disruption. Water department valve shutdown active.'
-  },
-  {
-    title: 'Deep Hazardous Pothole Damaging Vehicles on Expressway Exit',
-    description: 'Pothole estimated 2.5 feet wide and 6 inches deep causing tire blowouts at the highway exit ramp.',
-    category: 'Roads',
-    urgency: 'High',
-    location: 'Westbound Highway 9 Exit 12 Ramp',
-    status: 'Reported',
-    aiSummary: 'High-speed roadway defect with confirmed vehicle damage incidents. Road maintenance crew prioritized for asphalt patching.'
-  },
-  {
-    title: 'Overflowing Waste Dumpster Attracting Rodents',
-    description: 'Commercial trash receptacle hasn’t been collected in two weeks, overflowing into the public pedestrian walkway.',
-    category: 'Sanitation',
-    urgency: 'Medium',
-    location: 'Alleyway behind 15 Market Square',
-    status: 'In Progress',
-    aiSummary: 'Sanitation violation and health compliance risk. Department of Public Works route scheduled for pickup.'
-  },
-  {
-    title: 'Fallen Tree Branch Obstructing Sidewalk and Bike Lane',
-    description: 'Heavy storm broke a large oak branch that fell across the pedestrian sidewalk and designated bike lane.',
-    category: 'Safety',
-    urgency: 'Medium',
-    location: '214 Pinecrest Way',
-    status: 'Reported',
-    aiSummary: 'Pedestrian right-of-way obstruction. Parks & Recreation arborist crew ticket generated for removal.'
-  },
-  {
-    title: 'Non-Functional Streetlight Creating Dark Intersection',
-    description: 'Streetlight pole #42 is dark at night, making the crosswalk dangerous for evening pedestrians.',
-    category: 'Electricity',
-    urgency: 'Low',
-    location: 'Intersection of Elm St & 8th Avenue',
-    status: 'Resolved',
-    aiSummary: 'Routine illumination failure. Public works municipal electrician replaced LED fixture and verified circuit.'
-  },
-  {
-    title: 'Broken Storm Drain Grate In Bicycle Commute Corridor',
-    description: 'Metal storm drain cover is cracked in half, leaving an open hole that can catch bicycle wheels or pedestrians.',
-    category: 'Roads',
-    urgency: 'High',
-    location: '512 Riverview Promenade',
-    status: 'Reported',
-    aiSummary: 'Pedestrian and cyclist safety hazard. Immediate barricade placement and grate replacement required.'
-  },
-  {
-    title: 'Illegal Chemical Dumping in Public Park Drainage Ditch',
-    description: 'Suspicious oily chemical residue with strong solvent odor dumped near park boundary stream.',
-    category: 'Sanitation',
-    urgency: 'High',
-    location: 'Riverside Community Park, North Edge',
-    status: 'In Progress',
-    aiSummary: 'Environmental contamination alert. Environmental protection agency notified for containment and soil sampling.'
-  }
-];
+const buildStatusHistory = (status, citizenId, adminId) => {
+  const now = Date.now();
+  const history = [
+    {
+      from: null,
+      to: 'OPEN',
+      updatedBy: citizenId,
+      note: 'Issue reported',
+      timestamp: new Date(now - 1000 * 60 * 120)
+    }
+  ];
 
-const seedDB = async () => {
-  try {
-    const mongoURI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/civicpulse';
-    console.log(`Connecting to MongoDB at: ${mongoURI}...`);
-    await mongoose.connect(mongoURI);
-
-    console.log('Clearing existing demo issues & users...');
-    await Issue.deleteMany({});
-    await User.deleteMany({});
-
-    console.log(`Inserting ${sampleIssues.length} realistic hackathon demo issues...`);
-    const created = await Issue.insertMany(sampleIssues);
-
-    console.log('Creating demo Citizen and Admin accounts...');
-    const citizenUser = new User({
-      name: 'Jane Doe',
-      email: 'citizen@civicpulse.org',
-      role: 'citizen',
-      department: 'Community Resident'
+  if (status === 'IN_PROGRESS') {
+    history.push({
+      from: 'OPEN',
+      to: 'IN_PROGRESS',
+      updatedBy: adminId,
+      note: 'Crew dispatched for inspection',
+      timestamp: new Date(now - 1000 * 60 * 60)
     });
-    citizenUser.setPassword('citizen123');
-    await citizenUser.save();
-
-    const adminUser = new User({
-      name: 'Officer Davis',
-      email: 'admin@cityhall.gov',
-      role: 'admin',
-      department: 'Emergency Dispatch'
+  } else if (status === 'RESOLVED') {
+    history.push(
+      {
+        from: 'OPEN',
+        to: 'IN_PROGRESS',
+        updatedBy: adminId,
+        note: 'Crew dispatched for repair',
+        timestamp: new Date(now - 1000 * 60 * 90)
+      },
+      {
+        from: 'IN_PROGRESS',
+        to: 'RESOLVED',
+        updatedBy: adminId,
+        note: 'Repair completed and verified',
+        timestamp: new Date(now - 1000 * 60 * 15)
+      }
+    );
+  } else if (status === 'REJECTED') {
+    history.push({
+      from: 'OPEN',
+      to: 'REJECTED',
+      updatedBy: adminId,
+      note: 'Closed as duplicate report',
+      timestamp: new Date(now - 1000 * 60 * 30)
     });
-    adminUser.setPassword('admin123');
-    await adminUser.save();
-
-    console.log(`✅ Successfully seeded ${created.length} issues and 2 demo accounts into CivicPulse DB!`);
-    console.log(`   Citizen Account: citizen@civicpulse.org / citizen123`);
-    console.log(`   Admin Account:   admin@cityhall.gov / admin123`);
-    process.exit(0);
-  } catch (error) {
-    console.error(`❌ Seeding failed: ${error.message}`);
-    process.exit(1);
   }
+
+  return history;
 };
 
-seedDB();
+const seedDB = async () => {
+  const env = loadEnv();
+  if (env.NODE_ENV === 'production') {
+    throw new Error('Refusing to run destructive seed script in production.');
+  }
 
+  await connectDB(env.MONGO_URI);
+
+  console.log('Clearing existing issues and users...');
+  await Promise.all([Issue.deleteMany({}), User.deleteMany({})]);
+
+  const userMap = {};
+  for (const spec of SEED_USERS) {
+    const user = new User({
+      name: spec.name,
+      email: spec.email,
+      role: spec.role,
+      department: spec.department
+    });
+    const password = process.env[spec.passwordEnv] || spec.defaultPassword;
+    await user.setPassword(password);
+    await user.save();
+    userMap[spec.key] = user;
+  }
+
+  const citizenUser = userMap.citizen;
+  const adminUser = userMap.admin;
+
+  const docs = SEED_ISSUES.map((item) => {
+    const reporter = userMap[item.reporterKey] || citizenUser;
+    return {
+      title: item.title,
+      description: item.description,
+      category: item.category,
+      urgency: item.urgency,
+      urgencyRank: URGENCY_RANK[item.urgency] || 2,
+      address: item.address,
+      location: item.location,
+      status: item.status,
+      statusHistory: buildStatusHistory(item.status, reporter._id, adminUser._id),
+      aiSummary: item.aiSummary,
+      triageSource: 'fallback',
+      triageStatus: 'COMPLETED',
+      upvotes: 1,
+      upvotedBy: [reporter._id],
+      isEscalated: false,
+      escalatedAt: null,
+      escalationReason: '',
+      reporter: reporter._id,
+      reporterName: reporter.name,
+      reporterEmail: reporter.email,
+      imageUrl: item.imageUrl || ''
+    };
+  });
+
+  const created = await Issue.insertMany(docs);
+  await Issue.syncIndexes();
+  console.log(`Seeded ${created.length} GeoJSON issues and ${SEED_USERS.length} accounts.`);
+};
+
+seedDB()
+  .then(async () => {
+    await disconnectDB();
+    process.exit(0);
+  })
+  .catch(async (err) => {
+    console.error(`Seeding failed: ${err.message}`);
+    await disconnectDB();
+    process.exit(1);
+  });

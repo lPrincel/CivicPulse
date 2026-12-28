@@ -1,36 +1,93 @@
 const express = require('express');
 const router = express.Router();
 const {
+  streamIssuesHandler,
+  uploadImageHandler,
   triageIssueHandler,
-  createIssue,
-  getIssues,
-  updateIssueStatus,
-  upvoteIssue,
-  deleteIssue,
-  seedDatabase,
-  checkDuplicateIssue
+  checkDuplicateHandler,
+  listIssuesHandler,
+  nearbyIssuesHandler,
+  getAnalyticsHandler,
+  getIssueByIdHandler,
+  createIssueHandler,
+  updateIssueStatusHandler,
+  upvoteIssueHandler,
+  deleteIssueHandler
 } = require('../controllers/issueController');
+const { authenticate, optionalAuthenticate, authorize } = require('../middleware/auth');
+const validate = require('../middleware/validate');
+const { aiLimiter } = require('../middleware/rateLimiter');
+const { uploadSingleImage } = require('../middleware/upload');
+const {
+  objectIdParamSchema,
+  triageSchema,
+  createIssueSchema,
+  listIssuesQuerySchema,
+  nearbyIssuesQuerySchema,
+  updateStatusSchema,
+  upvoteSchema,
+  checkDuplicateSchema
+} = require('../validators/issueValidators');
 
-// AI Triage Route
-router.post('/triage', triageIssueHandler);
+// Static routes must be registered before /:id
+// SSE stream uses Authorization: Bearer header only (never query-string tokens)
+router.get('/stream', authenticate, streamIssuesHandler);
 
-// Duplicate Checking Route
-router.post('/check-duplicate', checkDuplicateIssue);
+router.get('/analytics', authenticate, authorize('admin'), getAnalyticsHandler);
 
-// Demo Seed Route
-router.post('/seed', seedDatabase);
+router.get(
+  '/nearby',
+  optionalAuthenticate,
+  validate({ query: nearbyIssuesQuerySchema }),
+  nearbyIssuesHandler
+);
 
-// Upvote Route
-router.post('/:id/upvote', upvoteIssue);
+router.post(
+  '/upload',
+  authenticate,
+  aiLimiter,
+  uploadSingleImage,
+  uploadImageHandler
+);
 
-// CRUD Routes
-router.route('/')
-  .get(getIssues)
-  .post(createIssue);
+router.post(
+  '/triage',
+  authenticate,
+  aiLimiter,
+  validate({ body: triageSchema }),
+  triageIssueHandler
+);
 
-router.route('/:id')
-  .delete(deleteIssue);
+router.post(
+  '/check-duplicate',
+  authenticate,
+  validate({ body: checkDuplicateSchema }),
+  checkDuplicateHandler
+);
 
-router.patch('/:id/status', updateIssueStatus);
+router
+  .route('/')
+  .get(optionalAuthenticate, validate({ query: listIssuesQuerySchema }), listIssuesHandler)
+  .post(authenticate, aiLimiter, validate({ body: createIssueSchema }), createIssueHandler);
+
+router
+  .route('/:id')
+  .get(optionalAuthenticate, validate({ params: objectIdParamSchema }), getIssueByIdHandler)
+  .delete(authenticate, validate({ params: objectIdParamSchema }), deleteIssueHandler);
+
+router.patch(
+  '/:id/status',
+  authenticate,
+  authorize('admin'),
+  validate({ params: objectIdParamSchema, body: updateStatusSchema }),
+  updateIssueStatusHandler
+);
+
+router.post(
+  '/:id/upvote',
+  authenticate,
+  validate({ params: objectIdParamSchema, body: upvoteSchema }),
+  upvoteIssueHandler
+);
 
 module.exports = router;
