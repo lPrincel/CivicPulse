@@ -399,18 +399,34 @@ export default function CitizenPortal({
   error,
   onRefresh,
   streamVersion,
+  viewMode: controlledViewMode,
+  onViewModeChange,
+  selectedIssueId: controlledSelectedIssueId,
+  onSelectIssueId,
   onOpenReportModal,
   onRequireAuth,
   onUpvote,
   onDeleteIssue,
   user
 }) {
-  const [viewMode, setViewMode] = useState('feed'); // 'feed' | 'map'
+  const [localViewMode, setLocalViewMode] = useState('feed'); // 'feed' | 'map'
   const [searchInput, setSearchInput] = useState(filters.search || '');
   const [busyIssueId, setBusyIssueId] = useState(null);
-  const [detailIssueId, setDetailIssueId] = useState(null);
+  const [localDetailIssueId, setLocalDetailIssueId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const viewMode = controlledViewMode ?? localViewMode;
+  const setViewMode = (mode) => {
+    if (onViewModeChange) onViewModeChange(mode);
+    else setLocalViewMode(mode);
+  };
+
+  const detailIssueId = controlledSelectedIssueId !== undefined ? controlledSelectedIssueId : localDetailIssueId;
+  const setDetailIssueId = (id) => {
+    if (onSelectIssueId) onSelectIssueId(id);
+    else setLocalDetailIssueId(id);
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -447,12 +463,18 @@ export default function CitizenPortal({
     }
   };
 
+  const handleAllIssuesClick = () => {
+    updateFilters({ mine: false });
+    if (viewMode !== 'feed') setViewMode('feed');
+  };
+
   const handleMyReportsClick = () => {
     if (!user) {
       if (onRequireAuth) onRequireAuth('Please sign in to view your reports.');
       return;
     }
     updateFilters({ mine: true });
+    if (viewMode !== 'feed') setViewMode('feed');
   };
 
   const confirmDelete = async () => {
@@ -498,26 +520,28 @@ export default function CitizenPortal({
         <div className="flex items-center gap-5">
           <button
             type="button"
-            onClick={() => updateFilters({ mine: false })}
-            className={`pb-2.5 -mb-px text-sm font-medium border-b-2 transition-colors cursor-pointer ${
-              !filters.mine
+            onClick={handleAllIssuesClick}
+            className={`pb-2.5 -mb-px text-sm font-medium border-b-2 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-600 rounded-t-sm ${
+              viewMode === 'feed' && !filters.mine
                 ? 'border-neutral-900 text-neutral-900 dark:border-neutral-100 dark:text-neutral-100'
                 : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'
             }`}
           >
             All Issues
           </button>
-          <button
-            type="button"
-            onClick={handleMyReportsClick}
-            className={`pb-2.5 -mb-px text-sm font-medium border-b-2 transition-colors cursor-pointer ${
-              filters.mine
-                ? 'border-neutral-900 text-neutral-900 dark:border-neutral-100 dark:text-neutral-100'
-                : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'
-            }`}
-          >
-            My Reports
-          </button>
+          {user && (
+            <button
+              type="button"
+              onClick={handleMyReportsClick}
+              className={`pb-2.5 -mb-px text-sm font-medium border-b-2 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-600 rounded-t-sm ${
+                viewMode === 'feed' && filters.mine
+                  ? 'border-neutral-900 text-neutral-900 dark:border-neutral-100 dark:text-neutral-100'
+                  : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'
+              }`}
+            >
+              My Reports
+            </button>
+          )}
         </div>
 
         <div className="mb-2 inline-flex rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 overflow-hidden shrink-0">
@@ -546,19 +570,21 @@ export default function CitizenPortal({
         </div>
       </div>
 
-      {/* Row 2: Filter bar */}
+      {/* Row 2: Filter bar (search applies to list view only; map filters by category/status/urgency) */}
       <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-2.5" />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search issues…"
-            aria-label="Search issues"
-            className="w-full pl-8 pr-2.5 py-1.5 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-          />
-        </div>
+        {viewMode === 'feed' && (
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-2.5" />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search issues…"
+              aria-label="Search issues"
+              className="w-full pl-8 pr-2.5 py-1.5 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+            />
+          </div>
+        )}
 
         <select
           value={filters.category}

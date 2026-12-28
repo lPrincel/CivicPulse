@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Loader2 } from 'lucide-react';
 import Navbar from './components/Navbar';
+import LandingPage from './components/LandingPage';
 import CitizenPortal from './components/CitizenPortal';
 import AdminDashboard from './components/AdminDashboard';
 import ReportIssueModal from './components/ReportIssueModal';
@@ -12,7 +13,10 @@ import { useIssueStream } from './hooks/useIssueStream';
 
 export default function App() {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isAuthViewOpen, setIsAuthViewOpen] = useState(false);
+  const [publicView, setPublicView] = useState('home'); // 'home' | 'issues' | 'map' | 'auth'
+  const [prevPublicView, setPrevPublicView] = useState('home');
+  const [portalViewMode, setPortalViewMode] = useState('feed'); // 'feed' | 'map'
+  const [selectedIssueId, setSelectedIssueId] = useState(null);
   const [toasts, setToasts] = useState([]);
 
   const [isDark, setIsDark] = useState(() => {
@@ -52,7 +56,8 @@ export default function App() {
   const handleSessionExpired = useCallback(() => {
     resetFiltersRef.current();
     setIsModalOpen(false);
-    setIsAuthViewOpen(true);
+    setSelectedIssueId(null);
+    setPublicView('auth');
   }, []);
 
   const {
@@ -67,7 +72,7 @@ export default function App() {
     handleAuthFailure
   } = useAuth({ onSessionExpired: handleSessionExpired });
 
-  // Public browse-first: load issues as soon as initial token check finishes (even when logged out)
+  // Load real public issues right after token verification finishes (including when logged out)
   const {
     issues,
     pagination,
@@ -100,19 +105,53 @@ export default function App() {
     resetFiltersRef.current = resetFilters;
   }, [resetFilters]);
 
+  const navigatePublic = useCallback(
+    (nextView) => {
+      if (nextView === 'auth') {
+        setPrevPublicView((cur) => (publicView === 'auth' ? cur : publicView));
+      } else if (nextView === 'map') {
+        setPortalViewMode('map');
+      } else if (nextView === 'issues') {
+        setPortalViewMode('feed');
+      }
+      setPublicView(nextView);
+    },
+    [publicView]
+  );
+
   const openAuthPrompt = useCallback(
     (reasonMessage = '') => {
       if (reasonMessage) {
         addToast('Sign in required', reasonMessage, 'info');
       }
-      setIsAuthViewOpen(true);
+      navigatePublic('auth');
     },
-    [addToast]
+    [addToast, navigatePublic]
   );
+
+  const handleBrandClick = () => {
+    if (!user) {
+      setSelectedIssueId(null);
+      navigatePublic('home');
+      return;
+    }
+    if (user.role === 'citizen') {
+      setSelectedIssueId(null);
+      setPortalViewMode('feed');
+    }
+  };
+
+  const handleOpenIssueFromHome = (issueId) => {
+    setPortalViewMode('feed');
+    setSelectedIssueId(issueId);
+    setPublicView('issues');
+  };
 
   const handleLogin = async (creds) => {
     const loggedInUser = await login(creds);
-    setIsAuthViewOpen(false);
+    setPublicView('issues');
+    setPortalViewMode('feed');
+    setSelectedIssueId(null);
     resetFilters();
     addToast(
       `Signed in as ${loggedInUser.name}`,
@@ -123,7 +162,9 @@ export default function App() {
 
   const handleRegister = async (payload) => {
     const registeredUser = await register(payload);
-    setIsAuthViewOpen(false);
+    setPublicView('issues');
+    setPortalViewMode('feed');
+    setSelectedIssueId(null);
     resetFilters();
     addToast(`Account created for ${registeredUser.name}`, '', 'success');
   };
@@ -132,7 +173,9 @@ export default function App() {
     logout();
     resetFilters();
     setIsModalOpen(false);
-    setIsAuthViewOpen(false);
+    setSelectedIssueId(null);
+    setPortalViewMode('feed');
+    setPublicView('home');
     addToast('Signed out', '', 'info');
   };
 
@@ -202,7 +245,7 @@ export default function App() {
     );
   }
 
-  if (!user && isAuthViewOpen) {
+  if (!user && publicView === 'auth') {
     return (
       <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100">
         <AuthPage
@@ -210,7 +253,7 @@ export default function App() {
           onRegister={handleRegister}
           onBack={() => {
             clearAuthError();
-            setIsAuthViewOpen(false);
+            setPublicView(prevPublicView === 'auth' ? 'home' : prevPublicView);
           }}
           externalError={authError}
           onClearExternalError={clearAuthError}
@@ -223,56 +266,84 @@ export default function App() {
   }
 
   const isAdmin = user?.role === 'admin';
+  const showLanding = !user && publicView === 'home';
 
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100">
       <Navbar
         user={user}
+        activeView={publicView}
+        onNavigate={navigatePublic}
+        onBrandClick={handleBrandClick}
         streamState={streamState}
         onLogout={handleLogout}
-        onSignIn={() => setIsAuthViewOpen(true)}
+        onSignIn={() => navigatePublic('auth')}
         isDark={isDark}
         onToggleDark={() => setIsDark((prev) => !prev)}
       />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
-        {isAdmin ? (
-          <AdminDashboard
-            issues={issues}
-            pagination={pagination}
-            stats={stats}
-            filters={filters}
-            updateFilters={updateFilters}
-            resetFilters={resetFilters}
-            setPage={setPage}
-            isLoading={isLoading}
-            error={error}
-            onRefresh={refresh}
-            streamVersion={streamVersion}
-            onStatusChange={handleStatusChange}
-            onDeleteIssue={handleDeleteIssue}
-          />
-        ) : (
-          <CitizenPortal
-            issues={issues}
-            pagination={pagination}
-            stats={stats}
-            filters={filters}
-            updateFilters={updateFilters}
-            resetFilters={resetFilters}
-            setPage={setPage}
-            isLoading={isLoading}
-            error={error}
-            onRefresh={refresh}
-            streamVersion={streamVersion}
-            onOpenReportModal={handleOpenReportModal}
-            onRequireAuth={openAuthPrompt}
-            onUpvote={(id) => handleUpvote(id, 'toggle')}
-            onDeleteIssue={handleDeleteIssue}
-            user={user}
-          />
-        )}
-      </main>
+      {showLanding ? (
+        <LandingPage
+          issues={issues}
+          totalCount={pagination.total ?? stats.total ?? 0}
+          isLoading={isLoading}
+          error={error}
+          onRetry={refresh}
+          onBrowseIssues={() => navigatePublic('issues')}
+          onOpenMap={() => navigatePublic('map')}
+          onReportIssue={handleOpenReportModal}
+          onOpenIssue={handleOpenIssueFromHome}
+          onSignIn={() => navigatePublic('auth')}
+        />
+      ) : (
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
+          {isAdmin ? (
+            <AdminDashboard
+              issues={issues}
+              pagination={pagination}
+              stats={stats}
+              filters={filters}
+              updateFilters={updateFilters}
+              resetFilters={resetFilters}
+              setPage={setPage}
+              isLoading={isLoading}
+              error={error}
+              onRefresh={refresh}
+              streamVersion={streamVersion}
+              onStatusChange={handleStatusChange}
+              onDeleteIssue={handleDeleteIssue}
+            />
+          ) : (
+            <CitizenPortal
+              issues={issues}
+              pagination={pagination}
+              stats={stats}
+              filters={filters}
+              updateFilters={updateFilters}
+              resetFilters={resetFilters}
+              setPage={setPage}
+              isLoading={isLoading}
+              error={error}
+              onRefresh={refresh}
+              streamVersion={streamVersion}
+              viewMode={portalViewMode}
+              onViewModeChange={(mode) => {
+                setPortalViewMode(mode);
+                if (!user) {
+                  setPublicView(mode === 'map' ? 'map' : 'issues');
+                }
+              }}
+              selectedIssueId={selectedIssueId}
+              onSelectIssueId={setSelectedIssueId}
+              onOpenReportModal={handleOpenReportModal}
+              onRequireAuth={openAuthPrompt}
+              onUpvote={(id) => handleUpvote(id, 'toggle')}
+              onDeleteIssue={handleDeleteIssue}
+              user={user}
+            />
+          )}
+        </main>
+      )}
 
       {isModalOpen && user && (
         <ReportIssueModal
