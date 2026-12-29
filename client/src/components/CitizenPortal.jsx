@@ -24,11 +24,11 @@ import { ErrorBanner, ConfirmDialog, Pagination, StatusBadge, UrgencyDot, Urgenc
 
 function IssueRowSkeleton() {
   return (
-    <div className="p-4 flex items-start justify-between gap-4 animate-pulse">
-      <div className="flex-1 min-w-0 space-y-2">
+    <div className="rounded-xl border border-neutral-200 bg-white p-5 flex items-start justify-between gap-4 sm:gap-6 animate-pulse dark:border-neutral-800 dark:bg-neutral-900/60">
+      <div className="flex-1 min-w-0">
         <div className="h-4 w-1/2 rounded bg-neutral-200 dark:bg-neutral-800" />
-        <div className="h-3.5 w-full rounded bg-neutral-100 dark:bg-neutral-800/70" />
-        <div className="h-3 w-2/5 rounded bg-neutral-100 dark:bg-neutral-800/70" />
+        <div className="h-3.5 w-full rounded bg-neutral-100 dark:bg-neutral-800/70 mt-1.5" />
+        <div className="h-3 w-2/5 rounded bg-neutral-100 dark:bg-neutral-800/70 mt-3" />
       </div>
       <div className="shrink-0 flex flex-col items-end gap-1.5">
         <div className="h-5 w-16 rounded-full bg-neutral-200 dark:bg-neutral-800" />
@@ -344,7 +344,7 @@ function CitizenIssueRow({ issue, user, onOpen, onUpvote, onRequestDelete, isBus
       }}
       tabIndex={0}
       role="button"
-      className="p-4 flex items-start justify-between gap-4 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors cursor-pointer focus:outline-none focus:bg-neutral-50 dark:focus:bg-neutral-800/40"
+      className="rounded-xl border border-neutral-200 bg-white p-5 flex items-start justify-between gap-4 sm:gap-6 transition-colors cursor-pointer hover:border-neutral-300 hover:bg-neutral-50/70 focus:outline-none focus:border-neutral-300 focus:bg-neutral-50/70 dark:border-neutral-800 dark:bg-neutral-900/60 dark:hover:border-neutral-700 dark:hover:bg-neutral-900 dark:focus:border-neutral-700 dark:focus:bg-neutral-900"
     >
       {/* Left column */}
       <div className="min-w-0 flex-1">
@@ -352,11 +352,11 @@ function CitizenIssueRow({ issue, user, onOpen, onUpvote, onRequestDelete, isBus
           {issue.title}
         </h3>
 
-        <p className="text-sm text-neutral-600 dark:text-neutral-400 line-clamp-2 mt-1 leading-relaxed">
+        <p className="text-sm text-neutral-600 dark:text-neutral-400 line-clamp-2 mt-1.5 leading-relaxed">
           {issue.description}
         </p>
 
-        <div className="text-xs text-neutral-500 mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+        <div className="text-xs text-neutral-500 mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
           <span>{issue.category}</span>
           <span aria-hidden="true">·</span>
           <span className="inline-flex items-center gap-1">
@@ -736,7 +736,7 @@ export default function CitizenPortal({
       ) : (
         <div className="space-y-3">
           {isLoading ? (
-            <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg divide-y divide-neutral-200 dark:divide-neutral-800">
+            <div className="space-y-3">
               <IssueRowSkeleton />
               <IssueRowSkeleton />
               <IssueRowSkeleton />
@@ -771,7 +771,7 @@ export default function CitizenPortal({
             )
           ) : (
             <>
-              <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg divide-y divide-neutral-200 dark:divide-neutral-800">
+              <div className="space-y-3">
                 {issues.map((issue) => (
                   <CitizenIssueRow
                     key={issue._id}

@@ -23,10 +23,10 @@ import CityMapRadar from './CityMapRadar';
 import { ErrorBanner, ConfirmDialog, Pagination, StatusBadge, UrgencyBadge } from './Feedback';
 
 const URGENCY_LEFT_BORDER = {
-  Emergency: 'border-l-red-500',
-  High: 'border-l-amber-500',
-  Medium: 'border-l-transparent',
-  Low: 'border-l-transparent'
+  Emergency: 'border-l-2 border-l-red-500 hover:border-l-red-500 dark:border-l-red-500 dark:hover:border-l-red-500',
+  High: 'border-l-2 border-l-amber-500 hover:border-l-amber-500 dark:border-l-amber-500 dark:hover:border-l-amber-500',
+  Medium: '',
+  Low: ''
 };
 
 const NEXT_STEP_LABEL = {
@@ -663,9 +663,12 @@ export default function AdminDashboard({
       ) : (
         <div className="space-y-3">
           {isLoading ? (
-            <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg divide-y divide-neutral-200 dark:divide-neutral-800">
+            <div className="space-y-3">
               {[1, 2, 3, 4].map((n) => (
-                <div key={n} className="px-4 py-4 space-y-2 animate-pulse">
+                <div
+                  key={n}
+                  className="rounded-xl border border-neutral-200 bg-white p-5 space-y-2.5 animate-pulse dark:border-neutral-800 dark:bg-neutral-900/60"
+                >
                   <div className="h-4 w-2/3 rounded bg-neutral-200 dark:bg-neutral-800" />
                   <div className="h-3 w-1/2 rounded bg-neutral-100 dark:bg-neutral-800/70" />
                 </div>
@@ -673,24 +676,24 @@ export default function AdminDashboard({
             </div>
           ) : issues.length === 0 ? (
             error ? null : (
-              <div className="py-12 px-4 text-center bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-sm text-neutral-500">
+              <div className="py-12 px-4 text-center bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm text-neutral-500">
                 No issues in this view.
               </div>
             )
           ) : (
             <>
-              <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg divide-y divide-neutral-200 dark:divide-neutral-800 overflow-hidden">
+              <div className="space-y-3">
                 {issues.map((issue) => {
-                  const borderAccent = URGENCY_LEFT_BORDER[issue.urgency] || 'border-l-transparent';
+                  const borderAccent = URGENCY_LEFT_BORDER[issue.urgency] || '';
 
                   return (
                     <button
                       key={issue._id}
                       type="button"
                       onClick={() => setSelectedIssueId(issue._id)}
-                      className={`w-full text-left px-4 py-4 border-l-2 transition-colors cursor-pointer hover:bg-neutral-100/70 dark:hover:bg-neutral-800/50 focus-visible:outline-none focus-visible:bg-neutral-100 dark:focus-visible:bg-neutral-800/60 ${borderAccent}`}
+                      className={`w-full text-left rounded-xl border border-neutral-200 bg-white p-5 transition-colors cursor-pointer hover:border-neutral-300 hover:bg-neutral-50/70 focus-visible:outline-none focus-visible:border-neutral-300 focus-visible:bg-neutral-50/70 dark:border-neutral-800 dark:bg-neutral-900/60 dark:hover:border-neutral-700 dark:hover:bg-neutral-900 dark:focus-visible:border-neutral-700 dark:focus-visible:bg-neutral-900 ${borderAccent}`}
                     >
-                      <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-start justify-between gap-4 sm:gap-6">
                         <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 leading-snug line-clamp-1 min-w-0">
                           {issue.title}
                         </span>
@@ -703,7 +706,7 @@ export default function AdminDashboard({
                         </div>
                       </div>
 
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
                         <span>{issue.urgency}</span>
                         <span aria-hidden="true">·</span>
                         <span>{issue.category}</span>
