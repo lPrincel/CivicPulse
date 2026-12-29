@@ -38,7 +38,7 @@ export default function Navbar({
             <button
               type="button"
               onClick={onBrandClick}
-              className="text-sm font-semibold tracking-tight text-neutral-900 dark:text-neutral-100 cursor-pointer"
+              className="text-sm font-semibold tracking-tight text-neutral-900 dark:text-neutral-100 rounded-md cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-600"
             >
               CivicPulse
             </button>
@@ -58,7 +58,7 @@ export default function Navbar({
                     key={link.key}
                     type="button"
                     onClick={() => onNavigate(link.key)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-600 ${
                       isActive
                         ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100'
                         : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-50 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-neutral-800/50'

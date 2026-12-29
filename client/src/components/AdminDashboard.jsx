@@ -20,14 +20,14 @@ import {
   formatRelativeTime
 } from '../constants/issues';
 import CityMapRadar from './CityMapRadar';
-import { ErrorBanner, ConfirmDialog, Pagination, StatusBadge, UrgencyBadge } from './Feedback';
-
-const URGENCY_LEFT_BORDER = {
-  Emergency: 'border-l-2 border-l-red-500 hover:border-l-red-500 dark:border-l-red-500 dark:hover:border-l-red-500',
-  High: 'border-l-2 border-l-amber-500 hover:border-l-amber-500 dark:border-l-amber-500 dark:hover:border-l-amber-500',
-  Medium: '',
-  Low: ''
-};
+import {
+  ErrorBanner,
+  ConfirmDialog,
+  Pagination,
+  StatusBadge,
+  UrgencyBadge,
+  UrgencyDot
+} from './Feedback';
 
 const NEXT_STEP_LABEL = {
   IN_PROGRESS: 'Start Work',
@@ -505,7 +505,6 @@ export default function AdminDashboard({
     { key: 'All', label: 'All', count: stats.total ?? 0 }
   ];
 
-  const isAllTab = filters.status === 'All';
   const urgentCount = stats.urgentOpen ?? 0;
   const containerWidth = viewMode === 'map' ? 'max-w-6xl' : 'max-w-4xl';
 
@@ -663,67 +662,107 @@ export default function AdminDashboard({
       ) : (
         <div className="space-y-3">
           {isLoading ? (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {[1, 2, 3, 4].map((n) => (
                 <div
                   key={n}
-                  className="rounded-xl border border-neutral-200 bg-white p-5 space-y-2.5 animate-pulse dark:border-neutral-800 dark:bg-neutral-900/60"
+                  className="rounded-lg border border-neutral-200/90 bg-white dark:border-neutral-800/80 dark:bg-neutral-900/40 animate-pulse"
                 >
-                  <div className="h-4 w-2/3 rounded bg-neutral-200 dark:bg-neutral-800" />
-                  <div className="h-3 w-1/2 rounded bg-neutral-100 dark:bg-neutral-800/70" />
+                  <div className="p-4 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <div className="h-5 w-16 rounded-full bg-neutral-200 dark:bg-neutral-800" />
+                      <div className="h-3.5 w-14 rounded bg-neutral-100 dark:bg-neutral-800/70" />
+                      <div className="h-3.5 w-12 rounded bg-neutral-100 dark:bg-neutral-800/70" />
+                    </div>
+                    <div className="h-4 w-2/3 rounded bg-neutral-200 dark:bg-neutral-800" />
+                    <div className="h-3.5 w-full rounded bg-neutral-100 dark:bg-neutral-800/70" />
+                  </div>
+                  <div className="px-4 py-2.5 border-t border-neutral-100 dark:border-neutral-800/70 bg-neutral-50/50 dark:bg-neutral-950/30 rounded-b-lg flex items-center justify-between gap-3">
+                    <div className="h-3 w-48 rounded bg-neutral-100 dark:bg-neutral-800/70" />
+                    <div className="h-3.5 w-16 rounded bg-neutral-200 dark:bg-neutral-800" />
+                  </div>
                 </div>
               ))}
             </div>
           ) : issues.length === 0 ? (
             error ? null : (
-              <div className="py-12 px-4 text-center bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm text-neutral-500">
+              <div className="py-12 px-4 text-center bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-sm text-neutral-500">
                 No issues in this view.
               </div>
             )
           ) : (
             <>
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {issues.map((issue) => {
-                  const borderAccent = URGENCY_LEFT_BORDER[issue.urgency] || '';
+                  const imgSrc = resolveImageUrl(issue.imageUrl, API_ORIGIN);
 
                   return (
-                    <button
+                    <article
                       key={issue._id}
-                      type="button"
                       onClick={() => setSelectedIssueId(issue._id)}
-                      className={`w-full text-left rounded-xl border border-neutral-200 bg-white p-5 transition-colors cursor-pointer hover:border-neutral-300 hover:bg-neutral-50/70 focus-visible:outline-none focus-visible:border-neutral-300 focus-visible:bg-neutral-50/70 dark:border-neutral-800 dark:bg-neutral-900/60 dark:hover:border-neutral-700 dark:hover:bg-neutral-900 dark:focus-visible:border-neutral-700 dark:focus-visible:bg-neutral-900 ${borderAccent}`}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedIssueId(issue._id);
+                        }
+                      }}
+                      tabIndex={0}
+                      role="button"
+                      className="group rounded-lg border border-neutral-200/90 bg-white dark:border-neutral-800/80 dark:bg-neutral-900/40 transition-colors cursor-pointer hover:border-neutral-300 dark:hover:border-neutral-700 focus:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-600"
                     >
-                      <div className="flex items-start justify-between gap-4 sm:gap-6">
-                        <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 leading-snug line-clamp-1 min-w-0">
-                          {issue.title}
-                        </span>
+                      {/* Main Content Area */}
+                      <div className="p-4 flex items-start justify-between gap-4">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <StatusBadge status={issue.status} />
+                            <span className="inline-flex items-center gap-1 text-neutral-600 dark:text-neutral-300">
+                              <UrgencyDot urgency={issue.urgency} />
+                              {issue.urgency}
+                            </span>
+                            <span className="text-neutral-500">{issue.category}</span>
+                            {issue.triageSource === 'gemini' && (
+                              <span className="text-[11px] font-medium text-neutral-600 dark:text-neutral-300">
+                                · AI
+                              </span>
+                            )}
+                          </div>
 
-                        <div className="flex items-center gap-2.5 shrink-0">
-                          {isAllTab && <StatusBadge status={issue.status} />}
+                          <h3 className="mt-2 text-[15px] font-semibold leading-snug text-neutral-900 dark:text-neutral-100 group-hover:text-black dark:group-hover:text-white transition-colors">
+                            {issue.title}
+                          </h3>
+
+                          <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400 line-clamp-2 leading-relaxed">
+                            {issue.description}
+                          </p>
+                        </div>
+
+                        {imgSrc && (
+                          <img
+                            src={imgSrc}
+                            alt={issue.title}
+                            className="h-16 w-16 sm:h-18 sm:w-18 shrink-0 rounded-md object-cover border border-neutral-200 dark:border-neutral-800"
+                          />
+                        )}
+                      </div>
+
+                      {/* Subtle Card Footer */}
+                      <div className="px-4 py-2.5 border-t border-neutral-100 dark:border-neutral-800/70 bg-neutral-50/50 dark:bg-neutral-950/30 rounded-b-lg flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex items-center gap-1.5 text-xs text-neutral-500 tabular-nums">
+                          <span className="truncate">{issue.address}</span>
+                          <span aria-hidden="true" className="shrink-0">·</span>
+                          <span className="shrink-0">{formatRelativeTime(issue.createdAt)}</span>
+                        </div>
+
+                        <div className="shrink-0 flex items-center gap-3">
                           <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400 tabular-nums">
                             ▲ {issue.upvotes ?? 0}
                           </span>
+                          <span className="hidden sm:inline text-xs font-medium text-neutral-400 group-hover:text-neutral-700 dark:group-hover:text-neutral-200 transition-colors">
+                            Inspect →
+                          </span>
                         </div>
                       </div>
-
-                      <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
-                        <span>{issue.urgency}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{issue.category}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="truncate max-w-[260px] sm:max-w-xs">{issue.address}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{formatRelativeTime(issue.createdAt)}</span>
-                        {issue.triageSource === 'gemini' && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="text-[11px] font-medium text-neutral-600 dark:text-neutral-300">
-                              AI
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </button>
+                    </article>
                   );
                 })}
               </div>

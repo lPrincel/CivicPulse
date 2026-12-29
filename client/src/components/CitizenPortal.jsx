@@ -24,15 +24,21 @@ import { ErrorBanner, ConfirmDialog, Pagination, StatusBadge, UrgencyDot, Urgenc
 
 function IssueRowSkeleton() {
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white p-5 flex items-start justify-between gap-4 sm:gap-6 animate-pulse dark:border-neutral-800 dark:bg-neutral-900/60">
-      <div className="flex-1 min-w-0">
-        <div className="h-4 w-1/2 rounded bg-neutral-200 dark:bg-neutral-800" />
-        <div className="h-3.5 w-full rounded bg-neutral-100 dark:bg-neutral-800/70 mt-1.5" />
-        <div className="h-3 w-2/5 rounded bg-neutral-100 dark:bg-neutral-800/70 mt-3" />
+    <div className="rounded-lg border border-neutral-200/90 bg-white dark:border-neutral-800/80 dark:bg-neutral-900/40 animate-pulse">
+      <div className="p-4 flex items-start justify-between gap-4">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <div className="h-5 w-16 rounded-full bg-neutral-200 dark:bg-neutral-800" />
+            <div className="h-3.5 w-14 rounded bg-neutral-100 dark:bg-neutral-800/70" />
+            <div className="h-3.5 w-12 rounded bg-neutral-100 dark:bg-neutral-800/70" />
+          </div>
+          <div className="h-4 w-2/3 rounded bg-neutral-200 dark:bg-neutral-800 mt-2.5" />
+          <div className="h-3.5 w-full rounded bg-neutral-100 dark:bg-neutral-800/70 mt-2" />
+        </div>
       </div>
-      <div className="shrink-0 flex flex-col items-end gap-1.5">
-        <div className="h-5 w-16 rounded-full bg-neutral-200 dark:bg-neutral-800" />
-        <div className="h-6 w-14 rounded-md bg-neutral-100 dark:bg-neutral-800/70" />
+      <div className="px-4 py-2.5 border-t border-neutral-100 dark:border-neutral-800/70 bg-neutral-50/50 dark:bg-neutral-950/30 rounded-b-lg flex items-center justify-between gap-3">
+        <div className="h-3 w-48 rounded bg-neutral-100 dark:bg-neutral-800/70" />
+        <div className="h-5 w-20 rounded-md bg-neutral-200 dark:bg-neutral-800" />
       </div>
     </div>
   );
@@ -344,50 +350,65 @@ function CitizenIssueRow({ issue, user, onOpen, onUpvote, onRequestDelete, isBus
       }}
       tabIndex={0}
       role="button"
-      className="rounded-xl border border-neutral-200 bg-white p-5 flex items-start justify-between gap-4 sm:gap-6 transition-colors cursor-pointer hover:border-neutral-300 hover:bg-neutral-50/70 focus:outline-none focus:border-neutral-300 focus:bg-neutral-50/70 dark:border-neutral-800 dark:bg-neutral-900/60 dark:hover:border-neutral-700 dark:hover:bg-neutral-900 dark:focus:border-neutral-700 dark:focus:bg-neutral-900"
+      className="group rounded-lg border border-neutral-200/90 bg-white dark:border-neutral-800/80 dark:bg-neutral-900/40 transition-colors cursor-pointer hover:border-neutral-300 dark:hover:border-neutral-700 focus:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-600"
     >
-      {/* Left column */}
-      <div className="min-w-0 flex-1">
-        <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 leading-snug">
-          {issue.title}
-        </h3>
+      {/* Main Content Area */}
+      <div className="p-4 flex items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <StatusBadge status={issue.status} />
+            <span className="inline-flex items-center gap-1 text-neutral-600 dark:text-neutral-300">
+              <UrgencyDot urgency={issue.urgency} />
+              {issue.urgency}
+            </span>
+            <span className="text-neutral-500">{issue.category}</span>
+            {issue.triageStatus === 'PENDING' && (
+              <span className="text-neutral-400">· Triaging…</span>
+            )}
+          </div>
 
-        <p className="text-sm text-neutral-600 dark:text-neutral-400 line-clamp-2 mt-1.5 leading-relaxed">
-          {issue.description}
-        </p>
+          <h3 className="mt-2 text-[15px] font-semibold leading-snug text-neutral-900 dark:text-neutral-100 group-hover:text-black dark:group-hover:text-white transition-colors">
+            {issue.title}
+          </h3>
 
-        <div className="text-xs text-neutral-500 mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
-          <span>{issue.category}</span>
-          <span aria-hidden="true">·</span>
-          <span className="inline-flex items-center gap-1">
-            <UrgencyDot urgency={issue.urgency} />
-            {issue.urgency}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="truncate max-w-[260px] sm:max-w-sm">{issue.address}</span>
-          <span aria-hidden="true">·</span>
-          <span>{formatRelativeTime(issue.createdAt)}</span>
-          {issue.triageStatus === 'PENDING' && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="text-neutral-400">Triaging…</span>
-            </>
-          )}
+          <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400 line-clamp-2 leading-relaxed">
+            {issue.description}
+          </p>
         </div>
-      </div>
 
-      {/* Right column */}
-      <div className="shrink-0 flex items-center gap-2.5">
         {imgSrc && (
           <img
             src={imgSrc}
             alt={issue.title}
-            className="w-12 h-12 rounded-md object-cover border border-neutral-200 dark:border-neutral-700"
+            className="h-16 w-16 sm:h-18 sm:w-18 shrink-0 rounded-md object-cover border border-neutral-200 dark:border-neutral-800"
           />
         )}
+      </div>
 
-        <div className="flex flex-col items-end gap-1.5">
-          <StatusBadge status={issue.status} />
+      {/* Subtle Card Footer */}
+      <div className="px-4 py-2.5 border-t border-neutral-100 dark:border-neutral-800/70 bg-neutral-50/50 dark:bg-neutral-950/30 rounded-b-lg flex items-center justify-between gap-3">
+        <div className="min-w-0 flex items-center gap-1.5 text-xs text-neutral-500 tabular-nums">
+          <span className="truncate">{issue.address}</span>
+          <span aria-hidden="true" className="shrink-0">·</span>
+          <span className="shrink-0">{formatRelativeTime(issue.createdAt)}</span>
+        </div>
+
+        <div className="shrink-0 flex items-center gap-2">
+          {isOwner && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRequestDelete(issue);
+              }}
+              disabled={isBusy}
+              aria-label={`Delete ${issue.title}`}
+              className="px-2 py-0.5 rounded-md border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/60 text-xs font-medium text-red-600 dark:text-red-400 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Delete</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -415,21 +436,9 @@ function CitizenIssueRow({ issue, user, onOpen, onUpvote, onRequestDelete, isBus
             <span>{issue.hasUpvoted ? 'Upvoted' : 'Upvote'} ▲ {issue.upvotes ?? 0}</span>
           </button>
 
-          {isOwner && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRequestDelete(issue);
-              }}
-              disabled={isBusy}
-              aria-label={`Delete ${issue.title}`}
-              className="px-2 py-0.5 rounded-md border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/60 text-xs font-medium text-red-600 dark:text-red-400 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
-            >
-              <Trash2 className="w-3 h-3" />
-              <span>Delete</span>
-            </button>
-          )}
+          <span className="hidden sm:inline text-xs font-medium text-neutral-400 group-hover:text-neutral-700 dark:group-hover:text-neutral-200 transition-colors">
+            Details →
+          </span>
         </div>
       </div>
     </article>
@@ -736,7 +745,7 @@ export default function CitizenPortal({
       ) : (
         <div className="space-y-3">
           {isLoading ? (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <IssueRowSkeleton />
               <IssueRowSkeleton />
               <IssueRowSkeleton />
@@ -771,7 +780,7 @@ export default function CitizenPortal({
             )
           ) : (
             <>
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {issues.map((issue) => (
                   <CitizenIssueRow
                     key={issue._id}

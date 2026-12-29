@@ -115,51 +115,70 @@ export default function LandingPage({
         )}
 
         {isLoading && recentIssues.length === 0 ? (
-          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg divide-y divide-neutral-200 dark:divide-neutral-800">
+          <div className="space-y-2.5">
             {[1, 2, 3].map((n) => (
-              <div key={n} className="p-4 flex items-center justify-between gap-4 animate-pulse">
-                <div className="space-y-2 flex-1 min-w-0">
+              <div
+                key={n}
+                className="rounded-lg border border-neutral-200/90 dark:border-neutral-800/80 bg-white dark:bg-neutral-900/40 animate-pulse"
+              >
+                <div className="p-4 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <div className="h-5 w-16 rounded-full bg-neutral-200 dark:bg-neutral-800" />
+                    <div className="h-3.5 w-14 rounded bg-neutral-100 dark:bg-neutral-800/70" />
+                    <div className="h-3.5 w-12 rounded bg-neutral-100 dark:bg-neutral-800/70" />
+                  </div>
                   <div className="h-4 w-2/3 rounded bg-neutral-200 dark:bg-neutral-800" />
-                  <div className="h-3 w-1/2 rounded bg-neutral-100 dark:bg-neutral-800/70" />
                 </div>
-                <div className="h-5 w-16 rounded-full bg-neutral-200 dark:bg-neutral-800 shrink-0" />
+                <div className="px-4 py-2.5 border-t border-neutral-100 dark:border-neutral-800/70 bg-neutral-50/50 dark:bg-neutral-950/30 rounded-b-lg flex items-center justify-between gap-3">
+                  <div className="h-3 w-48 rounded bg-neutral-100 dark:bg-neutral-800/70" />
+                  <div className="h-3 w-10 rounded bg-neutral-200 dark:bg-neutral-800" />
+                </div>
               </div>
             ))}
           </div>
         ) : recentIssues.length > 0 ? (
-          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg divide-y divide-neutral-200 dark:divide-neutral-800 overflow-hidden">
+          <div className="space-y-2.5">
             {recentIssues.map((issue) => (
-              <button
+              <article
                 key={issue._id}
-                type="button"
                 onClick={() => onOpenIssue(issue._id)}
-                className="w-full text-left p-4 flex items-start justify-between gap-4 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors cursor-pointer"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onOpenIssue(issue._id);
+                  }
+                }}
+                tabIndex={0}
+                role="button"
+                className="group rounded-lg border border-neutral-200/90 dark:border-neutral-800/80 bg-white dark:bg-neutral-900/40 transition-colors cursor-pointer hover:border-neutral-300 dark:hover:border-neutral-700 focus:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-600"
               >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 leading-snug truncate">
-                    {issue.title}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
-                    <span>{issue.category}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1">
+                <div className="p-4">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <StatusBadge status={issue.status} />
+                    <span className="inline-flex items-center gap-1 text-neutral-600 dark:text-neutral-300">
                       <UrgencyDot urgency={issue.urgency} />
                       {issue.urgency}
                     </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="truncate max-w-xs">{issue.address}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{formatRelativeTime(issue.createdAt)}</span>
+                    <span className="text-neutral-500">{issue.category}</span>
                   </div>
+
+                  <p className="mt-2 text-[15px] font-semibold leading-snug text-neutral-900 dark:text-neutral-100 group-hover:text-black dark:group-hover:text-white transition-colors truncate">
+                    {issue.title}
+                  </p>
                 </div>
 
-                <div className="shrink-0 flex items-center gap-2.5">
-                  <StatusBadge status={issue.status} />
-                  <span className="text-xs font-medium text-neutral-600 dark:text-neutral-300 tabular-nums">
+                <div className="px-4 py-2.5 border-t border-neutral-100 dark:border-neutral-800/70 bg-neutral-50/50 dark:bg-neutral-950/30 rounded-b-lg flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex items-center gap-1.5 text-xs text-neutral-500 tabular-nums">
+                    <span className="truncate">{issue.address}</span>
+                    <span aria-hidden="true" className="shrink-0">·</span>
+                    <span className="shrink-0">{formatRelativeTime(issue.createdAt)}</span>
+                  </div>
+
+                  <span className="shrink-0 text-xs font-medium text-neutral-500 dark:text-neutral-400 tabular-nums">
                     ▲ {issue.upvotes ?? 0}
                   </span>
                 </div>
-              </button>
+              </article>
             ))}
           </div>
         ) : !error ? (
